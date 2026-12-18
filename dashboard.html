@@ -1,0 +1,2198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trading Losos — Market Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg:#07090c;--panel:#10151b;--line:#2b3540;--text:#edf3f7;--muted:#9aa8b5;
+  --good:#23c483;--bad:#ff5a63;--accent:#f5b942;--blue:#6ab7ff;--violet:#b79cff;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:Arial,Helvetica,sans-serif;min-height:100%}
+body{padding:24px;display:flex;justify-content:center}
+.shell{width:min(1400px,100%)}
+
+/* ---------- MARKET TICKER ---------- */
+.market-ticker{
+  position:sticky;top:0;z-index:999;width:100%;height:30px;overflow:hidden;
+  background:#111820;border:1px solid var(--line);border-radius:8px;
+  display:flex;align-items:center;font-family:'SF Mono',Monaco,monospace;
+  font-size:12px;font-weight:700;letter-spacing:.04em;margin-bottom:18px;
+}
+.ticker-track{display:flex;gap:40px;white-space:nowrap;padding-left:20px;
+  animation:ticker-scroll 40s linear infinite}
+.market-ticker:hover .ticker-track{animation-play-state:paused}
+.ticker-item{display:inline-flex;align-items:center;gap:10px;color:#d6e2ed}
+.exchange-name{color:#b8c9e8;font-weight:800}
+.exchange-status{padding:2px 8px;border-radius:4px;font-size:10px;
+  background:rgba(255,255,255,.06);border:1px solid transparent}
+.exchange-status.open{color:var(--good);background:rgba(35,196,131,.15);border-color:var(--good)}
+.exchange-status.opens{color:var(--accent);background:rgba(245,185,66,.15);border-color:var(--accent)}
+.exchange-status.closed{color:#7a8aa8;background:rgba(255,255,255,.05);border-color:#3a4a5a}
+@keyframes ticker-scroll{0%{transform:translateX(0)}100%{transform:translateX(-50%)}}
+
+/* ---------- MAIN DASHBOARD ---------- */
+.tl-dash{background:linear-gradient(180deg,rgba(16,21,27,.96),rgba(11,16,21,.96));
+  border:1px solid var(--line);border-radius:12px;padding:22px 24px}
+.tl-header{display:flex;align-items:center;justify-content:space-between;
+  flex-wrap:wrap;gap:14px;padding-bottom:16px;border-bottom:1px solid var(--line);margin-bottom:20px}
+.tl-header h2{margin:0;font-family:'SF Mono',Monaco,monospace;font-size:14px;
+  font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--text)}
+.tl-header h2::before{content:'// ';color:var(--good)}
+.tl-date{padding:5px 14px;font-family:'SF Mono',Monaco,monospace;font-size:11px;
+  font-weight:700;color:var(--muted);background:#0a0e12;border:1px solid var(--line);
+  border-radius:6px;letter-spacing:.04em}
+.data-update-note{display:none;margin:0 0 16px;padding:12px 14px;background:#201b0e;border:1px solid #6b5425;border-radius:8px;color:#f0d99c;font-size:12px;line-height:1.55}
+.data-update-note.visible{display:block}
+.data-update-note strong{color:#ffe7a7}
+.tl-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tl-btn{padding:7px 14px;font-family:'SF Mono',Monaco,monospace;font-size:11px;
+  font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--text);
+  background:#0a0e12;border:1px solid var(--line);border-radius:6px;cursor:pointer;
+  transition:all .16s}
+.tl-btn:hover{background:#101820;border-color:var(--accent);transform:translateY(-1px)}
+.tl-btn.primary{background:#0e2a1f;border-color:#1e6b48;color:#7ee4ac}
+.tl-btn.primary:hover{background:#123a2a;border-color:var(--good)}
+
+/* Dashboard grid */
+.tl-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.tl-dash[data-market-data-state="stale"] .tl-grid{display:none}
+@media(max-width:900px){.tl-grid{grid-template-columns:minmax(0,1fr)}}
+.tl-card{min-width:0;background:#0a0e12;border:1px solid var(--line);border-radius:10px;
+  padding:16px 18px;transition:all .16s}
+.tl-card:hover{border-color:#3d5064}
+.tl-card.full{grid-column:1/-1}
+.tl-card h3{margin:0 0 14px;font-family:'SF Mono',Monaco,monospace;font-size:11px;
+  font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);
+  border-bottom:1px solid var(--line);padding-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.tl-card h3::before{content:'▸ ';color:var(--blue)}
+.section-toggle{flex:0 0 24px;width:24px;height:24px;padding:0;background:#101820;border:1px solid var(--line);
+  border-radius:4px;color:var(--muted);font:700 14px Arial,Helvetica,sans-serif;cursor:pointer}
+.section-toggle:hover{border-color:var(--blue);color:var(--text)}
+
+/* Period tabs */
+.period-tabs{display:flex;gap:4px;padding:3px;background:#0a0e12;border:1px solid var(--line);border-radius:6px}
+.period-tab{padding:5px 12px;font-family:'SF Mono',Monaco,monospace;font-size:10px;
+  font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);
+  background:transparent;border:0;border-radius:4px;cursor:pointer;transition:all .14s}
+.period-tab:hover{color:var(--text);background:#101820}
+.period-tab.active{color:#0a0e12;background:var(--blue);font-weight:900}
+
+/* Key events */
+.events-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;min-width:0}
+@media(max-width:768px){.events-grid{grid-template-columns:1fr}}
+.event-item{min-width:0;background:#101820;border:1px solid #17202b;border-radius:6px;padding:8px 10px;transition:border-color .12s}
+.event-item:hover{border-color:var(--blue)}
+.event-header{display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:5px;min-width:0}
+.event-num{font-family:'SF Mono',Monaco,monospace;font-size:10px;font-weight:800;color:var(--blue);flex-shrink:0}
+.event-title{flex:1;min-width:0;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.event-imp{font-family:'SF Mono',Monaco,monospace;font-size:10px;font-weight:800;
+  padding:1px 6px;border-radius:4px;background:#0a0e12;border:1px solid var(--line);flex-shrink:0}
+.event-bar{height:3px;background:#1a2430;border-radius:2px;overflow:hidden}
+.event-bar-fill{height:100%;border-radius:2px;transition:width .3s}
+
+/* Chart wrappers */
+.chart-wrap{position:relative;width:100%}
+.chart-wrap.h220{height:220px}
+.chart-wrap.h260{height:260px}
+.chart-wrap.h300{height:300px}
+.chart-wrap{min-width:0;overflow:hidden}
+.chart-wrap canvas{max-width:100%}
+.chart-caption{margin-top:6px;font-family:'SF Mono',Monaco,monospace;font-size:10px;
+  color:#7a8aa8;text-align:center;letter-spacing:.02em}
+
+/* Two-col inside direction card */
+.dir-conv-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:8px}
+.dir-conv-grid>div{min-width:0}
+@media(max-width:900px){.dir-conv-grid{grid-template-columns:1fr}}
+.chart-subtitle{font-family:'SF Mono',Monaco,monospace;font-size:10px;font-weight:700;
+  letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.direction-chart{display:flex;flex-direction:column;gap:6px;min-height:260px}
+.direction-row{display:grid;grid-template-columns:minmax(0,130px) minmax(0,1fr) 40px;
+  align-items:center;gap:8px;min-height:20px}
+.direction-name{min-width:0;color:#d6e2ed;font-family:'SF Mono',Monaco,monospace;
+  font-size:10px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+.direction-track{height:14px;background:#1a2430;border-radius:4px;overflow:hidden}
+.direction-fill{height:100%;border-radius:4px;transition:width .2s ease}
+.direction-value{color:#edf3f7;font-family:'SF Mono',Monaco,monospace;
+  font-size:10px;font-weight:800;text-align:right}
+@media(max-width:480px){
+  .direction-row{grid-template-columns:minmax(0,100px) minmax(0,1fr) 36px;gap:6px}
+  .direction-name,.direction-value{font-size:9px}
+}
+
+.market-bet-header,.market-bet-actions,.blindspot-header{display:flex;align-items:center;gap:8px}
+.market-bet-header{justify-content:space-between;flex-wrap:wrap;margin-bottom:12px}
+.market-bet-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:10px}
+.market-bet-card{min-width:0;padding:14px;background:var(--market-card-color,#b8d9f4);
+  border:1px solid var(--market-card-color,#b8d9f4);border-left:4px solid #536474;border-radius:8px;cursor:grab}
+.market-bet-card:active{cursor:grabbing}
+.market-bet-card button{cursor:pointer}
+.market-bet-card.drag-over{outline:2px dashed var(--blue);outline-offset:2px}
+.market-bet-card.dragging{opacity:.45}
+.market-bet-card.completed{opacity:.3}
+.market-bet-meta{display:flex;flex-direction:column;gap:4px;color:#465560;font:10px 'SF Mono',Monaco,monospace}
+.market-bet-start{color:#18232e;font-weight:700}
+.market-bet-card h4{margin:0 0 12px;color:#15202b;font-size:14px;overflow-wrap:anywhere}
+.market-bet-values{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.market-bet-value{padding:9px;background:rgba(255,255,255,.58);border:1px solid rgba(21,32,43,.16);border-radius:6px}
+.market-bet-value span{display:block;color:#465560;font-size:9px;text-transform:uppercase;letter-spacing:.05em}
+.market-bet-value strong{display:block;margin-top:4px;color:#15202b;font:700 15px 'SF Mono',Monaco,monospace}
+.market-bet-reasoning{margin-top:10px;padding:10px;background:rgba(255,255,255,.58);
+  border:1px solid rgba(21,32,43,.16);border-radius:6px;color:#283643;font-size:11px;line-height:1.5}
+.market-bet-reasoning strong{display:block;margin-bottom:4px;color:#465560;font-size:9px;
+  letter-spacing:.05em;text-transform:uppercase}
+.market-bet-reasoning p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.market-bet-actions{flex-wrap:wrap}
+.market-bet-action{padding:5px 7px;background:rgba(255,255,255,.65);border:1px solid rgba(21,32,43,.22);border-radius:4px;
+  color:#15202b;font:700 9px 'SF Mono',Monaco,monospace;cursor:pointer}
+.market-bet-action:hover{border-color:#536474}
+.market-bet-colors{display:inline-flex;align-items:center;gap:4px;padding:0 2px}
+.market-bet-color{width:16px;height:16px;padding:0;border:1px solid rgba(21,32,43,.4);border-radius:50%}
+.market-bet-color[aria-pressed="true"]{outline:2px solid #15202b;outline-offset:1px}
+.market-bet-empty,.blindspot-empty{padding:16px;background:#101820;border:1px dashed var(--line);
+  border-radius:6px;color:var(--muted);font-size:12px;line-height:1.5}
+.blindspot-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.blindspot-card{min-width:0;padding:14px;background:#101820;border:1px solid var(--line);border-radius:8px}
+.blindspot-header{justify-content:space-between;margin-bottom:8px}
+.blindspot-rank{color:var(--accent);font:800 11px 'SF Mono',Monaco,monospace}
+.blindspot-probability{padding:4px 7px;background:#0a0e12;border:1px solid var(--line);border-radius:5px;
+  color:#9fe0bb;font:700 10px 'SF Mono',Monaco,monospace}
+.blindspot-card h4{margin:0 0 8px;color:var(--text);font-size:13px;overflow-wrap:anywhere}
+.blindspot-card p{margin:7px 0 0;color:var(--muted);font-size:11px;line-height:1.45;overflow-wrap:anywhere}
+.blindspot-card strong{color:#d6e2ed}
+
+/* Links section */
+.links-section{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 16px;
+  padding:16px 20px;margin-top:20px;background:rgba(255,255,255,.03);
+  border:1px solid var(--line);border-radius:10px}
+.link-item{display:inline-flex;align-items:center;gap:6px;font-family:'SF Mono',Monaco,monospace;
+  font-size:11px;font-weight:700;color:var(--muted);text-decoration:none;transition:color .16s}
+.link-item:hover{color:var(--blue);text-decoration:underline}
+.link-item .link-icon{font-size:14px}
+
+/* Modals */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.65);backdrop-filter:blur(6px);
+  display:flex;align-items:center;justify-content:center;z-index:2000}
+.modal-content{max-width:760px;width:92%;max-height:82vh;padding:26px 28px;overflow-y:auto;
+  background:#0d1319;border:1px solid var(--line);border-radius:10px;
+  box-shadow:0 24px 60px rgba(0,0,0,.7)}
+.market-modal-content{position:relative}
+.modal-content h3{margin:0 0 8px;font-family:'SF Mono',Monaco,monospace;font-size:14px;
+  font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--text)}
+.prompt-settings-content h4{margin:18px 0 8px;color:var(--blue);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+.prompt-asset-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:6px;max-height:250px;overflow:auto;padding:2px}
+.prompt-asset-option{display:flex;align-items:center;gap:8px;min-width:0;padding:8px;background:#101820;border:1px solid #17202b;border-radius:6px;color:var(--text);font-size:11px}
+.prompt-asset-option input,.check-option input{flex:0 0 auto;accent-color:var(--blue)}
+.prompt-asset-option span{min-width:0;flex:1;overflow-wrap:anywhere}
+.prompt-asset-option strong{color:var(--muted);font:700 10px 'SF Mono',Monaco,monospace}
+.prompt-persona-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px}
+.prompt-persona-option{display:grid;gap:8px;padding:10px;background:#101820;border:1px solid #17202b;border-radius:7px}
+.prompt-persona-option .check-option{display:flex;align-items:center;gap:7px;color:var(--text);font-size:12px}
+.prompt-weight{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:10px}
+.prompt-weight input{flex:1;min-width:50px;accent-color:var(--blue)}
+.prompt-weight output{min-width:35px;text-align:right;color:var(--text);font:700 10px 'SF Mono',Monaco,monospace}
+.prompt-focus{display:grid;gap:5px;color:var(--muted);font-size:10px}
+.prompt-focus textarea{width:100%;padding:7px;background:#07090c;border:1px solid var(--line);border-radius:5px;color:var(--text);font:11px/1.4 Arial,Helvetica,sans-serif;resize:vertical}
+.modal-close{position:absolute;top:12px;right:14px;width:30px;height:30px;padding:0;
+  background:#0a0e12;border:1px solid var(--line);border-radius:6px;color:var(--muted);
+  font-size:22px;line-height:1;cursor:pointer}
+.modal-close:hover{color:var(--text);border-color:var(--accent)}
+.market-modal-title{padding-right:36px}
+.modal-hint{margin:0 0 16px;font-size:13px;line-height:1.5;color:var(--muted)}
+.modal-hint code{padding:1px 6px;font-family:'SF Mono',Monaco,monospace;font-size:11px;
+  font-weight:700;color:var(--accent);background:#0a0e12;border:1px solid var(--line);border-radius:4px}
+.config-textarea{width:100%;min-height:320px;padding:12px 14px;font-family:'SF Mono',Monaco,monospace;
+  font-size:11px;line-height:1.6;color:var(--text);background:#07090c;
+  border:1px solid var(--line);border-radius:6px;resize:vertical}
+.config-textarea:focus{outline:none;border-color:var(--blue)}
+.modal-error{margin-top:8px;font-family:'SF Mono',Monaco,monospace;font-size:12px;color:var(--bad)}
+.modal-actions{display:flex;gap:10px;margin-top:16px;justify-content:flex-end}
+
+/* Toast */
+.tl-toast{position:fixed;bottom:20px;right:20px;padding:10px 18px;background:#0e2a1f;
+  color:#7ee4ac;border:1px solid var(--good);border-radius:8px;font-family:'SF Mono',Monaco,monospace;
+  font-size:12px;font-weight:700;z-index:3000;opacity:0;transform:translateY(10px);transition:all .25s}
+.tl-toast.show{opacity:1;transform:translateY(0)}
+
+.tool-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+.tool-card{min-width:0;background:#0a0e12;border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.tool-card.full{grid-column:1/-1}
+.tool-card summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;
+  font-family:'SF Mono',Monaco,monospace;font-size:11px;font-weight:800;
+  letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.tool-card summary::-webkit-details-marker{display:none}
+.tool-card summary::before{content:'▸';color:var(--blue)}
+.tool-card[open] summary{margin-bottom:14px}
+.tool-card[open] summary::before{content:'▾'}
+.tool-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.tool-result{padding:10px 12px;background:#101820;border:1px solid #17202b;border-radius:6px}
+.tool-fields{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:12px}
+.tool-field{display:flex;flex-direction:column;gap:5px;min-width:0;font-size:11px;color:var(--muted)}
+.tool-field input{width:100%;min-width:0;padding:8px 9px;background:#07090c;border:1px solid var(--line);
+  border-radius:5px;color:var(--text);font:12px 'SF Mono',Monaco,monospace}
+.tool-field input:focus{outline:1px solid var(--blue);border-color:var(--blue)}
+.tool-field textarea,.tool-field select{width:100%;min-width:0;padding:8px 9px;background:#07090c;border:1px solid var(--line);
+  border-radius:5px;color:var(--text);font:12px 'SF Mono',Monaco,monospace}
+.tool-field textarea{min-height:90px;resize:vertical;line-height:1.5}
+.tool-field textarea:focus,.tool-field select:focus{outline:1px solid var(--blue);border-color:var(--blue)}
+.market-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.market-form-grid .wide{grid-column:1/-1}
+.tool-button{padding:8px 12px;background:#0e2a1f;border:1px solid #1e6b48;border-radius:5px;
+  color:#7ee4ac;font:700 10px 'SF Mono',Monaco,monospace;text-transform:uppercase;cursor:pointer}
+.tool-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.tool-result{font-size:10px;color:var(--muted)}
+.tool-result output{display:block;margin-top:4px;color:var(--text);font:700 13px 'SF Mono',Monaco,monospace}
+.tool-error{min-height:16px;margin-top:8px;color:var(--bad);font-size:11px}
+.rate-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.rate-links a{padding:10px 12px;background:#101820;border:1px solid #17202b;border-radius:6px;
+  color:var(--text);font-size:11px;text-decoration:none}
+.rate-links a:hover{border-color:var(--blue);color:var(--blue)}
+.tool-note{margin-top:10px;color:var(--muted);font-size:10px;line-height:1.5}
+.fedwatch-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.fedwatch-item{padding:12px;background:#101820;border:1px solid #17202b;border-radius:6px}
+.fedwatch-item strong{display:block;margin-bottom:6px;color:var(--muted);font-size:10px;
+  letter-spacing:.04em;text-transform:uppercase}
+.fedwatch-item output{color:var(--text);font:700 16px 'SF Mono',Monaco,monospace}
+.fedwatch-note{margin:10px 0 0;color:var(--muted);font-size:10px;line-height:1.5}
+@media(max-width:700px){.tool-grid{grid-template-columns:1fr}.tool-card.full{grid-column:auto}
+  .fedwatch-grid,.blindspot-grid{grid-template-columns:1fr}
+  .tool-fields,.market-form-grid{grid-template-columns:1fr}.market-form-grid .wide{grid-column:auto}
+  .tl-card h3{flex-wrap:wrap}.tl-card h3>.period-tabs{max-width:100%;flex-wrap:wrap}}
+@media(max-width:480px){.modal-actions{flex-wrap:wrap}.modal-actions .tl-btn{flex:1}}
+</style>
+</head>
+<body><style>
+:root{
+  --header-bg:#10151b;--header-line:#2b3540;--header-text:#edf3f7;
+  --header-muted:#9aa8b5;--header-blue:#6ab7ff;
+}
+#app-header{
+  position:sticky;top:0;z-index:1000;display:flex;align-items:center;gap:16px;
+  width:100vw;min-height:54px;margin-left:calc(50% - 50vw);padding:8px 18px;box-sizing:border-box;
+  background:rgba(7,9,12,.96);border-bottom:1px solid var(--header-line);
+  color:var(--header-text);font:13px/1.4 Arial,Helvetica,sans-serif;
+}
+#app-header a{color:inherit;text-decoration:none}
+#app-brand{flex:0 0 auto;font-size:15px;font-weight:800;letter-spacing:.04em}
+#app-nav{display:flex;align-items:center;justify-content:center;gap:4px;margin:0 auto}
+#app-nav a{padding:7px 10px;border:1px solid transparent;border-radius:6px;color:var(--header-muted);white-space:nowrap}
+#app-nav a:hover,#app-nav a[aria-current="page"]{background:#101820;border-color:var(--header-line);color:var(--header-blue)}
+#app-account{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+#app-mt5-status{max-width:250px;overflow:hidden;color:var(--header-muted);font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+#app-header button{font:inherit;cursor:pointer}
+#app-login,#app-settings{
+  min-height:34px;padding:6px 12px;border:1px solid var(--header-line);border-radius:6px;
+  background:#101820;color:var(--header-text)
+}
+#app-login:hover,#app-settings:hover{border-color:var(--header-blue);color:var(--header-blue)}
+#app-login.connected{border-color:#1e6b48;background:#0e2a1f;color:#7ee4ac}
+#app-settings{width:36px;padding:5px;font-size:18px}
+body:has(#app-header){display:block!important;align-items:initial!important;justify-content:initial!important;padding-top:0!important}
+body:has(#app-header)>.shell{margin:24px auto 0}
+body:has(#app-header) .market-ticker,
+body:has(#app-header) #bar{top:var(--app-header-height,54px)}
+body[data-app-page="active-trades"] #hud{top:calc(var(--app-header-height,54px) + 64px)!important}
+body[data-app-page="active-trades"] #stage{top:calc(var(--app-header-height,54px) + 142px)!important}
+body[data-app-page="tester"] #hud{top:calc(var(--app-header-height,54px) + 14px)!important}
+body[data-app-page="tester"] #stage{top:calc(var(--app-header-height,54px) + 90px)!important}
+body[data-app-page="tester"] #left,
+body[data-app-page="tester"] #right{
+  top:calc(var(--app-header-height,54px) + 10px)!important;
+  max-height:calc(100vh - var(--app-header-height,54px) - 20px)!important;
+  transform:none!important
+}
+@media(max-width:980px){
+  #app-header{flex-wrap:wrap;gap:6px 12px;padding:7px 12px}
+  #app-brand{margin-right:auto}
+  #app-account{margin-left:auto}
+  #app-nav{order:3;flex:1 0 100%;justify-content:center;flex-wrap:wrap}
+  #app-header #app-mt5-status{max-width:130px}
+}
+@media(min-width:981px){
+  body[data-app-page="active-trades"] #left,
+  body[data-app-page="active-trades"] #right{
+    top:calc(var(--app-header-height,54px) + 10px)!important;
+    max-height:calc(100vh - var(--app-header-height,54px) - 20px)!important;
+    transform:none!important
+  }
+}
+@media(max-width:980px){
+  html:has(body[data-app-page="tester"]){height:auto;min-height:100%;overflow:auto!important}
+  body[data-app-page="tester"]{height:auto!important;min-height:100%;overflow:auto!important;padding-bottom:24px}
+  body[data-app-page="tester"] #hud{
+    position:relative;top:auto!important;left:auto;transform:none;width:auto;margin:12px;
+    justify-content:space-between;flex-wrap:wrap
+  }
+  body[data-app-page="tester"] #left,
+  body[data-app-page="tester"] #right{
+    position:relative;top:auto!important;left:auto;right:auto;transform:none;width:auto;
+    max-height:none;margin:12px
+  }
+  body[data-app-page="tester"] #stage{
+    position:relative;top:auto!important;left:auto;right:auto;bottom:auto;height:300px;margin:12px
+  }
+  body[data-app-page="tester"] #live{
+    position:relative;left:auto;bottom:auto;transform:none;margin:12px;text-align:center
+  }
+}
+body[data-app-page="active-trades"] #nav,
+body[data-app-page="active-trades"] #siteNav,
+body[data-app-page="tester"] #nav,
+body[data-app-page="tester"] #siteNav,
+body[data-app-page="trading-executer"] #nav,
+body[data-app-page="trading-stats"] #nav{display:none!important}
+body[data-app-page="active-trades"]{padding-top:0!important}
+body[data-app-page="trading-executer"],
+body[data-app-page="trading-stats"]{padding-top:18px!important}
+body[data-app-page="active-trades"] .account-gate,
+body[data-app-page="trading-executer"] .account-gate,
+body[data-app-page="trading-stats"] .account-gate{position:fixed;inset:0;z-index:1500;display:grid;place-items:center;padding:18px;background:rgba(3,6,9,.76);backdrop-filter:blur(8px)}
+body[data-app-page] .account-gate[hidden]{display:none}
+.account-gate-card{width:min(440px,100%);padding:26px;background:#0d1319;border:1px solid var(--header-line);border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.65);text-align:left}
+.account-gate-eyebrow{color:var(--header-blue);font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.account-gate-card h2{margin:8px 0;color:var(--header-text);font-size:22px}
+.account-gate-card p{color:var(--header-muted);font-size:13px;line-height:1.55}
+.account-gate-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.account-gate-actions button{padding:9px 13px;border:1px solid var(--header-line);border-radius:7px;background:#101820;color:var(--header-text)}
+.account-gate-actions #account-gate-connect{border-color:#1e6b48;background:#0e2a1f;color:#7ee4ac}
+.account-gate-hint{margin-top:14px;font-size:11px!important}
+dialog#mt5-dialog{
+  width:min(440px,calc(100% - 32px));max-width:none;padding:0;overflow:hidden;
+  border:1px solid var(--header-line);border-radius:10px;background:#0d1319;color:var(--header-text);
+  box-shadow:0 24px 60px rgba(0,0,0,.7);font:14px/1.5 Arial,Helvetica,sans-serif
+}
+dialog#mt5-dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(4px)}
+#mt5-form{padding:20px}
+#mt5-form h2{margin:0 0 6px;font-size:18px}
+#mt5-form .mt5-description{margin:0 0 16px;color:var(--header-muted);font-size:12px}
+#mt5-form .mt5-field{display:block;margin:12px 0;color:var(--header-muted);font-size:12px}
+#mt5-form .mt5-field input{
+  display:block;width:100%;margin-top:5px;padding:9px 10px;box-sizing:border-box;
+  border:1px solid var(--header-line);border-radius:6px;background:#07090c;color:var(--header-text);
+  font:14px Arial,Helvetica,sans-serif
+}
+#mt5-form .mt5-field input:focus{outline:1px solid var(--header-blue);border-color:var(--header-blue)}
+#mt5-form .mt5-check{display:flex;align-items:center;gap:8px;margin:12px 0;color:var(--header-muted);font-size:12px;line-height:1.45}
+#mt5-form .mt5-check input{
+  flex:0 0 16px;width:16px;height:16px;margin:0;padding:0;box-sizing:border-box;
+  accent-color:var(--header-blue)
+}
+#mt5-form .mt5-check span{min-width:0}
+#mt5-form .mt5-help{color:var(--header-muted);font-size:11px;line-height:1.45}
+#mt5-error{min-height:18px;margin:10px 0;color:#ff8890;font-size:12px}
+.mt5-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.mt5-actions button{padding:8px 13px;border:1px solid var(--header-line);border-radius:6px;background:#101820;color:var(--header-text)}
+.mt5-actions button[type="submit"]{border-color:#1e6b48;background:#0e2a1f;color:#7ee4ac}
+.mt5-actions button:disabled{opacity:.55;cursor:wait}
+@media(max-width:800px){
+  body[data-app-page="trading-executer"],
+  body[data-app-page="trading-stats"]{padding-top:12px!important}
+}
+</style>
+<header id="app-header">
+  <a id="app-brand" href="/trading_losos/dashboard.html">Trading Losos</a>
+  <nav id="app-nav" aria-label="Website pages">
+    <a href="/trading_losos/dashboard.html">Dashboard</a>
+    <a href="/trading_losos/tester.html">Tester</a>
+    <a href="/trading_losos/active_trades.html">Active Trades</a>
+    <a href="/trading_losos/trading_executer.html">Trading Bots</a>
+    <a href="/trading_losos/trading_stats.html">Stats</a>
+  </nav>
+  <div id="app-account">
+    <span id="app-mt5-status" role="status">Checking MT5…</span>
+    <button id="app-login" type="button">Log in</button>
+    <button id="app-settings" type="button" aria-label="MT5 account settings" title="MT5 account settings">⚙</button>
+  </div>
+</header><style>.static-preview-banner{position:relative;z-index:900;padding:8px 14px;background:#201b0e;border-bottom:1px solid #6b5425;color:#f0d99c;text-align:center;font:12px/1.45 Arial,Helvetica,sans-serif}</style><aside class="static-preview-banner" role="note">GitHub Pages portfolio preview · Live MT5 data, trading bots, and server-side JSON saving require the local Python app.</aside>
+<div class="account-gate" id="account-gate" hidden>
+  <section class="account-gate-card" role="dialog" aria-modal="true" aria-labelledby="account-gate-title">
+    <div class="account-gate-eyebrow">Live MT5 data</div>
+    <h2 id="account-gate-title">Connect your account</h2>
+    <p>Stats, Active Trades, and Trading Bots use your connected MT5 terminal. You can connect now, or dismiss this screen to inspect the page without live account data.</p>
+    <div class="account-gate-actions">
+      <button id="account-gate-connect" type="button">Connect MT5</button>
+      <button id="account-gate-dismiss" type="button">View without connecting</button>
+    </div>
+    <p class="account-gate-hint">Trading Bots can send real orders; connect to a demo account before using them.</p>
+  </section>
+</div>
+<dialog id="mt5-dialog" aria-labelledby="mt5-title">
+  <form id="mt5-form">
+    <h2 id="mt5-title">MT5 account</h2>
+    <p class="mt5-description">Credentials are sent only to this local trading server.</p>
+    <label class="mt5-field">Account login
+      <input id="mt5-login" type="text" inputmode="numeric" autocomplete="off" required>
+    </label>
+    <label class="mt5-field">Password
+      <input id="mt5-password" type="password" autocomplete="new-password">
+    </label>
+    <label class="mt5-field">Broker server
+      <input id="mt5-server" type="text" autocomplete="off" required>
+    </label>
+    <label class="mt5-check">
+      <input id="mt5-remember-account" type="checkbox">
+      <span>Remember login and server in this browser</span>
+    </label>
+    <label class="mt5-check">
+      <input id="mt5-remember-password" type="checkbox">
+      <span>Remember password encrypted for this Windows account</span>
+    </label>
+    <p class="mt5-help">The password is never sent back to the browser. Windows protects an opted-in saved password so only your Windows account can decrypt it.</p>
+    <div id="mt5-error" role="alert"></div>
+    <div class="mt5-actions">
+      <button id="mt5-cancel" type="button">Cancel</button>
+      <button id="mt5-submit" type="submit">Log in</button>
+    </div>
+  </form>
+</dialog>
+<script>
+(() => {
+  const accountKey = 'trading_losos_mt5_account';
+  const dialog = document.getElementById('mt5-dialog');
+  const form = document.getElementById('mt5-form');
+  const loginInput = document.getElementById('mt5-login');
+  const passwordInput = document.getElementById('mt5-password');
+  const serverInput = document.getElementById('mt5-server');
+  const rememberAccount = document.getElementById('mt5-remember-account');
+  const rememberPassword = document.getElementById('mt5-remember-password');
+  const error = document.getElementById('mt5-error');
+  const loginButton = document.getElementById('app-login');
+  const status = document.getElementById('app-mt5-status');
+  const header = document.getElementById('app-header');
+  const accountGate = document.getElementById('account-gate');
+  let gateDismissed = false;
+  function updateAccountGate() {
+    if (accountGate && gateApplies) accountGate.hidden = connected || gateDismissed;
+  }
+  let connected = false;
+  let hasSavedPassword = false;
+  let account = null;
+
+  const path = (location.pathname.startsWith('/trading_losos/') ? location.pathname.slice(14) : location.pathname).replace(/\/+$/, '') || '/index.html';
+  const routes = {
+    '/': 'home', '/index.html': 'home', '/dashboard.html': 'dashboard', '/tester.html': 'tester',
+    '/src/components/dashboard.html': 'dashboard',
+    '/src/components/tester.html': 'tester',
+    '/active_trades.html': 'active-trades', '/trading_losos.html': 'active-trades',
+    '/src/components/active_trades.html': 'active-trades',
+    '/trading_executer.html': 'trading-executer', '/src/components/trading_executer.html': 'trading-executer',
+    '/trading_stats.html': 'trading-stats', '/src/components/trading_stats.html': 'trading-stats',
+  };
+  const page = routes[path] || 'dashboard';
+  document.body.dataset.appPage = page;
+  const gateApplies = ['active-trades', 'trading-executer', 'trading-stats'].includes(page);
+  function updateHeaderHeight() {
+    document.body.style.setProperty('--app-header-height', `${header.getBoundingClientRect().height}px`);
+  }
+  updateHeaderHeight();
+  new ResizeObserver(updateHeaderHeight).observe(header);
+  const activeHref = page === 'dashboard' ? '/dashboard.html'
+    : page === 'active-trades' ? '/active_trades.html'
+    : page === 'trading-executer' ? '/trading_executer.html'
+    : page === 'trading-stats' ? '/trading_stats.html'
+    : page === 'tester' ? '/tester.html' : '';
+  document.querySelectorAll('#app-nav a').forEach(link => {
+    if (link.getAttribute('href') === activeHref) link.setAttribute('aria-current', 'page');
+  });
+
+  function showDialog() {
+    error.textContent = '';
+    rememberPassword.checked = hasSavedPassword;
+    if (account) {
+      if (!loginInput.value) loginInput.value = String(account.login || '');
+      if (!serverInput.value) serverInput.value = account.server || '';
+    }
+    if (!dialog.open) dialog.showModal();
+  }
+
+  function closeDialog() {
+    dialog.close();
+    passwordInput.value = '';
+    error.textContent = '';
+  }
+  dialog.addEventListener('close', () => { passwordInput.value = ''; });
+
+  async function requestJson(url, options) {
+    const response = await fetch(url, options);
+    const result = await response.json();
+    if (!response.ok || !result.ok) {
+      throw new Error(result.message || result.error || `Request failed (${response.status}).`);
+    }
+    return result;
+  }
+
+  async function refreshStatus() {
+    try {
+      const result = await requestJson('/api/mt5/status');
+      connected = result.connected === true;
+      hasSavedPassword = result.has_saved_password === true;
+      account = result.account || account;
+      status.textContent = result.label || (connected ? 'Connected' : 'Not connected');
+      loginButton.textContent = connected ? 'Disconnect' : 'Log in';
+      loginButton.classList.toggle('connected', connected);
+      updateAccountGate();
+      if (account && !loginInput.value && !rememberAccount.checked) {
+        loginInput.value = String(account.login || '');
+        serverInput.value = account.server || '';
+      }
+    } catch (requestError) {
+      status.textContent = 'MT5 status unavailable';
+      status.title = requestError.message;
+      updateAccountGate();
+    }
+  }
+
+  document.getElementById('account-gate-connect').addEventListener('click', showDialog);
+  function dismissAccountGate() {
+    gateDismissed = true;
+    accountGate.hidden = true;
+  }
+  document.getElementById('account-gate-dismiss').addEventListener('click', dismissAccountGate);
+  accountGate.addEventListener('click', event => {
+    if (event.target === accountGate) dismissAccountGate();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && gateApplies && accountGate && !accountGate.hidden) dismissAccountGate();
+  });
+
+  loginButton.addEventListener('click', async () => {
+    if (!connected) {
+      showDialog();
+      return;
+    }
+    loginButton.disabled = true;
+    try {
+      await requestJson('/api/mt5/disconnect', { method: 'POST' });
+      connected = false;
+      account = null;
+      await refreshStatus();
+    } catch (requestError) {
+      status.textContent = requestError.message;
+    } finally {
+      loginButton.disabled = false;
+    }
+  });
+
+  document.getElementById('app-settings').addEventListener('click', showDialog);
+  document.getElementById('mt5-cancel').addEventListener('click', closeDialog);
+  dialog.addEventListener('click', event => {
+    if (event.target === dialog) closeDialog();
+  });
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    error.textContent = '';
+    const details = {
+      login: loginInput.value.trim(),
+      server: serverInput.value.trim(),
+    };
+    try {
+      if (rememberAccount.checked) {
+        localStorage.setItem(accountKey, JSON.stringify(details));
+      } else {
+        localStorage.removeItem(accountKey);
+      }
+    } catch (storageError) {
+      error.textContent = `Could not update browser storage: ${storageError.message}`;
+      return;
+    }
+
+    const submit = document.getElementById('mt5-submit');
+    submit.disabled = true;
+    submit.textContent = 'Connecting…';
+    try {
+      const result = await requestJson('/api/mt5/connect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...details,
+          password: passwordInput.value,
+          remember_password: rememberPassword.checked,
+        }),
+      });
+      connected = true;
+      passwordInput.value = '';
+      closeDialog();
+      await refreshStatus();
+      status.textContent = result.message;
+    } catch (requestError) {
+      error.textContent = requestError.message;
+    } finally {
+      submit.disabled = false;
+      submit.textContent = 'Log in';
+    }
+  });
+
+  try {
+    const savedAccount = JSON.parse(localStorage.getItem(accountKey) || 'null');
+    if (savedAccount && typeof savedAccount === 'object') {
+      loginInput.value = String(savedAccount.login || '');
+      serverInput.value = String(savedAccount.server || '');
+      rememberAccount.checked = true;
+    }
+  } catch (storageError) {
+    error.textContent = `Could not read browser storage: ${storageError.message}`;
+  }
+  requestJson('/api/mt5/saved-account')
+    .then(result => {
+      if (!result.account) return;
+      account = result.account;
+      if (!loginInput.value) loginInput.value = String(account.login || '');
+      if (!serverInput.value) serverInput.value = account.server || '';
+    })
+    .catch(requestError => {
+      status.title = requestError.message;
+    });
+  refreshStatus();
+  setInterval(refreshStatus, 5000);
+})();
+</script>
+
+<main class="shell">
+
+  <div class="market-ticker"><div class="ticker-track" id="tickerTrack"></div></div>
+
+  <div class="tl-dash" data-market-data-state="stale">
+    <div class="tl-header">
+      <h2>Market &amp; Geopolitical Dashboard</h2>
+      <div class="tl-date" id="tlDate">—</div>
+      <div class="tl-actions">
+        <button class="tl-btn primary" id="promptBtn" type="button">📋 Copy Balanced Prompt</button>
+        <button class="tl-btn" id="promptSettingsBtn" type="button">⚙ Settings</button>
+        <button class="tl-btn" id="refreshBtn">↻ Refresh</button>
+      </div>
+    </div>
+
+    <aside class="data-update-note" id="dataUpdateNote" role="status" aria-live="polite"></aside>
+
+    <div class="tl-grid">
+      <div class="tl-card full">
+        <h3>🔥 Key Events</h3>
+        <div class="events-grid" id="eventsGrid"></div>
+      </div>
+
+      <div class="tl-card full">
+        <h3>
+          📈 Direction &amp; Conviction
+          <div class="period-tabs" id="periodTabs">
+            <button class="period-tab active" data-period="today">Today</button>
+            <button class="period-tab" data-period="this_week">This Week</button>
+            <button class="period-tab" data-period="this_month">This Month</button>
+          </div>
+        </h3>
+        <div class="dir-conv-grid">
+          <div>
+            <div class="chart-subtitle">Direction Probability — labels show %</div>
+            <div class="direction-chart" id="dirChart" role="list" aria-label="Direction probability by asset"></div>
+          </div>
+          <div>
+            <div class="chart-subtitle">Conviction Map — bigger dot = stronger edge</div>
+            <div class="chart-wrap h260"><canvas id="convChart"></canvas></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tl-card full">
+        <h3>🏦 FedWatch — next FOMC decision <span id="fedwatchMeeting">Meeting date unavailable</span></h3>
+        <div class="fedwatch-grid">
+          <div class="fedwatch-item">
+            <strong>Chance of holding rates steady</strong>
+            <output id="fedwatchHold">—</output>
+          </div>
+          <div class="fedwatch-item">
+            <strong>Most likely move if not holding</strong>
+            <output id="fedwatchMove">—</output>
+          </div>
+          <div class="fedwatch-item">
+            <strong>Chance of that move, conditional on a move</strong>
+            <output id="fedwatchMoveChance">—</output>
+          </div>
+        </div>
+        <p class="fedwatch-note">These are manually maintained estimates, not a live CME feed. The move chance is conditional on rates changing, not the unconditional probability of that outcome.</p>
+      </div>
+
+      <div class="tl-card full">
+        <h3>🎯 Market Bets
+          <button class="tl-btn primary" id="addMarketBetBtn" type="button">＋ Add Market</button>
+        </h3>
+        <div class="market-bet-grid" id="marketBetsGrid" aria-live="polite"></div>
+      </div>
+
+      <div class="tl-card full">
+        <h3>📟 Market Intensity</h3>
+        <div class="chart-wrap h300"><canvas id="radarChart"></canvas></div>
+        <div class="chart-caption">Each axis = market factor, value 0–100</div>
+      </div>
+
+      <div class="tl-card full">
+        <h3>🕳️ Blind Spot — top contrarian opportunities</h3>
+        <div class="blindspot-grid" id="blindSpotGrid" aria-live="polite"></div>
+      </div>
+
+      <div class="tl-card full">
+        <h3>🇺🇦 Ukraine War — Probability of Resolution</h3>
+        <div class="chart-wrap h220"><canvas id="warChart"></canvas></div>
+      </div>
+    </div>
+
+    <section class="tool-grid" aria-label="Market tools">
+      <details class="tool-card">
+        <summary>Edge &amp; probability calculator</summary>
+        <div class="tool-fields">
+          <label class="tool-field">Number of bets<input id="evBets" type="number" min="100" step="1" value="1000"></label>
+          <label class="tool-field">Win / loss amount ($)<input id="evStake" type="number" min="0.01" step="0.01" value="1"></label>
+          <label class="tool-field">Net result ($)<input id="evNet" type="number" step="0.01" value="50"></label>
+        </div>
+        <button class="tool-button" id="evCalculate" type="button">Calculate</button>
+        <div class="tool-error" id="evError" role="status"></div>
+        <div class="tool-results">
+          <div class="tool-result">Estimated win probability<output id="evProbability">—</output></div>
+          <div class="tool-result">Expected value / bet<output id="evPerBet">—</output></div>
+          <div class="tool-result">Standard error<output id="evStdError">—</output></div>
+          <div class="tool-result">95% confidence interval<output id="evInterval">—</output></div>
+          <div class="tool-result">99% confidence interval<output id="evInterval99">—</output></div>
+        </div>
+        <div class="chart-wrap h220"><canvas id="evChart" aria-label="Estimated probability distribution"></canvas></div>
+      </details>
+
+      <details class="tool-card">
+        <summary>Central-bank rates &amp; calendar</summary>
+        <div class="rate-links">
+          <a href="https://www.cbrates.com/usa/" target="_blank" rel="noopener noreferrer">🇺🇸 Federal Reserve</a>
+          <a href="https://www.cbrates.com/eurozone/" target="_blank" rel="noopener noreferrer">🇪🇺 European Central Bank</a>
+          <a href="https://www.cbrates.com/england/index.htm" target="_blank" rel="noopener noreferrer">🇬🇧 Bank of England</a>
+          <a href="https://www.tradingview.com/symbols/ECONOMICS-JPINTR/" target="_blank" rel="noopener noreferrer">🇯🇵 Bank of Japan</a>
+          <a href="https://www.cbrates.com/switzerland/" target="_blank" rel="noopener noreferrer">🇨🇭 Swiss National Bank</a>
+          <a href="https://www.cbrates.com/australia/" target="_blank" rel="noopener noreferrer">🇦🇺 Reserve Bank of Australia</a>
+          <a href="https://www.cbrates.com/canada/" target="_blank" rel="noopener noreferrer">🇨🇦 Bank of Canada</a>
+          <a href="https://fxpro.news/bank-calendar/" target="_blank" rel="noopener noreferrer">📅 Central-bank meeting calendar</a>
+          <a href="https://www.cbrates.com/" target="_blank" rel="noopener noreferrer">Global rate overview</a>
+          <a href="https://www.pgpf.org/national-debt-clock/" target="_blank" rel="noopener noreferrer">US debt clock</a>
+        </div>
+        <p class="tool-note">Links open the original sources; external pages are not embedded in the dashboard.</p>
+      </details>
+
+      <details class="tool-card full">
+        <summary>Real-estate yield &amp; mortgage estimate</summary>
+        <div class="tool-fields">
+          <label class="tool-field">Property price ($)<input id="propertyPrice" type="number" min="1" step="1000" value="45000"></label>
+          <label class="tool-field">Area (m²)<input id="propertyArea" type="number" min="1" step="1" value="40"></label>
+          <label class="tool-field">Monthly rent ($)<input id="propertyRent" type="number" min="0" step="25" value="500"></label>
+          <label class="tool-field">Annual maintenance ($)<input id="propertyMaintenance" type="number" min="0" step="50" value="300"></label>
+          <label class="tool-field">Annual appreciation (%)<input id="propertyGrowth" type="number" step="0.5" value="5"></label>
+          <label class="tool-field">Down payment (%)<input id="propertyDown" type="number" min="1" max="100" step="1" value="20"></label>
+          <label class="tool-field">Annual mortgage rate (%)<input id="propertyRate" type="number" min="0" step="0.1" value="6"></label>
+          <label class="tool-field">Mortgage term (years)<input id="propertyTerm" type="number" min="1" max="40" step="1" value="20"></label>
+        </div>
+        <button class="tool-button" id="propertyCalculate" type="button">Calculate estimate</button>
+        <div class="tool-error" id="propertyError" role="status"></div>
+        <div class="tool-results">
+          <div class="tool-result">Price / m²<output id="propertySqm">—</output></div>
+          <div class="tool-result">Net rental yield<output id="propertyYield">—</output></div>
+          <div class="tool-result">Cash-on-cash incl. appreciation<output id="propertyRoi">—</output></div>
+          <div class="tool-result">Simple payback<output id="propertyPayback">—</output></div>
+          <div class="tool-result">Estimated monthly mortgage<output id="propertyPayment">—</output></div>
+        </div>
+        <p class="tool-note">Illustrative estimates only; excludes taxes, vacancy, closing costs, and changing interest rates.</p>
+      </details>
+    </section>
+
+    <div class="links-section">
+      <a href="https://ground.news/" target="_blank" rel="noopener" class="link-item"><span class="link-icon">🌐</span> Ground News</a>      <a href="https://edition.cnn.com/markets/fear-and-greed" target="_blank" rel="noopener noreferrer" class="link-item"><span class="link-icon">📊</span> CNN Fear &amp; Greed</a>
+      <a href="https://www.youtube.com/@GoodTimesBadTimes" target="_blank" rel="noopener" class="link-item"><span class="link-icon">▶️</span> Global Politics (YT)</a>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="promptSettingsModal" style="display:none">
+    <div class="modal-content prompt-settings-content" onclick="event.stopPropagation()">
+      <button class="modal-close" type="button" aria-label="Close settings" onclick="closePromptSettings()">×</button>
+      <h3 class="market-modal-title">Dashboard Settings</h3>
+      <p class="modal-hint">Choose markets to follow, customize analyst influence and focus, and update your market JSON. Dashboard data is shown only while the saved JSON is less than three days old.</p>
+      <h4>Markets to follow</h4>
+      <div class="prompt-asset-list" id="promptAssetList"></div>
+      <h4>Analysts and influence</h4>
+      <div class="prompt-persona-list" id="promptPersonaList"></div>
+      <h4>Market JSON</h4>
+      <p class="modal-hint">Paste the complete JSON copied from your Balanced Prompt. It must include <code>date</code> and <code>assets</code>. Saving changed JSON refreshes the three-day dashboard window.</p>
+      <textarea class="config-textarea" id="promptConfigText" spellcheck="false" aria-label="Market JSON"></textarea>
+      <div class="modal-error" id="promptSettingsError" style="display:none"></div>
+      <div class="modal-actions">
+        <button class="tl-btn" type="button" onclick="resetPromptSettings()">Reset preferences</button>
+        <button class="tl-btn" type="button" onclick="closePromptSettings()">Cancel</button>
+        <button class="tl-btn primary" type="button" onclick="savePromptSettings()">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="tl-toast" id="toast">Copied!</div>
+
+  <div class="modal-overlay" id="marketModal" style="display:none">
+    <div class="modal-content market-modal-content" onclick="event.stopPropagation()">
+      <button class="modal-close" type="button" aria-label="Close market editor" title="Close" onclick="closeMarketBetModal()">×</button>
+      <h3 class="market-modal-title" id="marketModalTitle">Specific Market Prompt</h3>
+      <p class="modal-hint">The prompt uses the market name, question, resolution rules, and non-betting dashboard context. Your guess, platform percentage, and private reasoning are stored on this dashboard and are never copied into the AI prompt.</p>
+      <input id="marketBetId" type="hidden">
+      <div class="market-form-grid">
+        <label class="tool-field wide">Market name<input id="marketName" type="text" required maxlength="160"></label>
+        <label class="tool-field wide">My question to AI<textarea id="marketQuestion" required maxlength="4000"></textarea></label>
+        <label class="tool-field wide">Resolution rules<textarea id="marketRules" required maxlength="8000"></textarea></label>
+        <label class="tool-field wide">My reasoning (private — never sent to AI)<textarea id="marketReasoning" maxlength="4000" placeholder="Why do I think this trade is worth taking?"></textarea></label>
+        <label class="tool-field">Market's estimate evaluation right now (%)<input id="marketCurrentProbability" type="number" min="0" max="100" step="0.1" required></label>
+        <label class="tool-field">My probability guess (%)<input id="marketMyGuess" type="number" min="0" max="100" step="0.1" required></label>
+        <input id="marketColor" type="hidden" value="blue">
+      </div>
+      <div class="modal-error" id="marketError" style="display:none"></div>
+      <div class="modal-actions">
+        <button class="tl-btn primary" type="button" id="saveMarketBetBtn">Done · Save &amp; Copy Prompt</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+// ======================================================================
+// CONFIG
+// ======================================================================
+const STORAGE_KEY = 'trading_losos_config';
+const WATCHLIST_ASSETS = [
+  'Silver (XAG/USD)',
+  'ETH',
+  'NVDA (NVIDIA)',
+  'Anthropic (private; no public ticker)',
+  'GOOGL (Alphabet)',
+  'PLTR (Palantir)',
+  'MSFT (Microsoft)',
+  'Natural Gas',
+];
+const MARKET_CARD_COLORS = {
+  red: '#f5b5b5',
+  green: '#b8e7c7',
+  yellow: '#f3e4a6',
+  orange: '#f3c49d',
+  blue: '#b8d9f4',
+};
+const PROMPT_PERIODS = ['today', 'this_week', 'this_month'];
+const PROMPT_SETTINGS_KEY = 'trading_losos_prompt_preferences';
+const DEFAULT_PERSONA_WEIGHTS = { simons: 25, buffet: 20, obama: 20, kim: 20, soros: 15 };
+let promptSettings = null;
+let dashboardSavedAt = null;
+let marketJsonEdited = false;
+
+const DEFAULT_CONFIG = {
+  date: new Date().toISOString().slice(0, 10),
+  key_events: [
+    { title: 'IRGC strikes on tankers near the Strait of Hormuz', importance: 78, influences: ['Commodities','Geopolitics','Oil'] },
+    { title: 'AI-capex valuation anxiety hitting semiconductors', importance: 65, influences: ['Equities','Tech','Nasdaq'] },
+    { title: 'Fed policy limbo under new hawkish Chair', importance: 72, influences: ['Rates','FX','Bonds'] },
+    { title: 'Ukraine war escalation / peace talks uncertainty', importance: 60, influences: ['Geopolitics','Commodities','FX'] },
+    { title: 'China stimulus disappointment and property crisis', importance: 55, influences: ['Equities','Commodities','EM'] },
+    { title: 'Eurozone inflation surprises to the upside', importance: 45, influences: ['Rates','FX'] },
+    { title: 'Japan intervenes in FX to support yen', importance: 40, influences: ['FX','Rates'] },
+    { title: 'OPEC+ extends production cuts', importance: 50, influences: ['Commodities','Oil'] },
+    { title: 'US debt ceiling debate reignites', importance: 35, influences: ['Rates','Bonds'] },
+    { title: 'Nvidia earnings beat but guidance disappoints', importance: 48, influences: ['Equities','Tech'] },
+  ],
+  market_factors: [
+    { name: 'Index Factor', value: 62 },
+    { name: 'Political Importance', value: 72 },
+    { name: 'Fear Factor', value: 58 },
+    { name: 'Volatility', value: 45 },
+    { name: 'Liquidity', value: 38 },
+    { name: 'Geopolitical Risk', value: 81 },
+    { name: 'Inflation', value: 29 },
+    { name: 'Growth', value: 49 },
+    { name: 'Credit Spreads', value: 33 },
+    { name: 'Sentiment', value: 55 },
+  ],
+  ukraine_war: {
+    end_this_year: 10,
+    end_by_next_year: 28,
+    end_by_2_years: 45,
+    end_by_5_years: 68,
+  },
+  fedwatch: {
+    meeting_date: null,
+    hold_probability: null,
+    most_likely_non_hold_outcome: '',
+    most_likely_non_hold_probability: null,
+  },
+  blind_spots: [],
+  market_bets: [],
+  assets: {
+    today: {
+      'Gold':      { probability: 57, confidence: 62, direction_phrase: 'Bullish, moderate conviction', explanation: 'Safe-haven demand amid geopolitical tensions, but strong USD caps upside.' },
+      'WTI Crude': { probability: 63, confidence: 71, direction_phrase: 'Bullish, high conviction',    explanation: 'Supply disruption risk from Hormuz, but demand concerns from China weigh.' },
+      'S&P 500':   { probability: 47, confidence: 40, direction_phrase: 'Neutral, low conviction',     explanation: 'Tech valuation concerns and Fed uncertainty weigh on broad equities.' },
+      'BTC':       { probability: 55, confidence: 45, direction_phrase: 'Bullish, moderate conviction', explanation: 'Institutional adoption narrative, but macro headwinds limit upside.' },
+      'EUR/USD':   { probability: 50, confidence: 30, direction_phrase: 'Neutral, low conviction',      explanation: 'Balanced ECB vs Fed divergence; no strong directional conviction.' },
+      'USD/JPY':   { probability: 53, confidence: 48, direction_phrase: 'Bullish, moderate conviction', explanation: 'Yield differentials favour USD but intervention risks cap gains.' },
+    },
+    this_week: {
+      'Gold':      { probability: 58, confidence: 60, direction_phrase: 'Bullish, high conviction',    explanation: 'Geopolitical risks persist; short-term technicals remain bullish.' },
+      'WTI Crude': { probability: 50, confidence: 35, direction_phrase: 'Neutral, low conviction',      explanation: 'Supply/demand balance neutral; market awaits OPEC+ signals.' },
+      'S&P 500':   { probability: 52, confidence: 44, direction_phrase: 'Bullish, moderate conviction', explanation: 'Earnings season provides some support, but valuations remain stretched.' },
+      'BTC':       { probability: 53, confidence: 46, direction_phrase: 'Bullish, moderate conviction', explanation: 'Halving narrative and institutional flows provide modest support.' },
+      'EUR/USD':   { probability: 47, confidence: 38, direction_phrase: 'Bearish, low conviction',      explanation: 'ECB signals potential rate cuts; USD strength likely to persist.' },
+      'USD/JPY':   { probability: 49, confidence: 32, direction_phrase: 'Neutral, low conviction',      explanation: 'Market positioning turns neutral; intervention risk limits upside.' },
+    },
+    this_month: {
+      'Gold':      { probability: 54, confidence: 50, direction_phrase: 'Bullish, moderate conviction', explanation: 'Medium-term inflation hedge, but strong dollar remains a drag.' },
+      'WTI Crude': { probability: 42, confidence: 60, direction_phrase: 'Bearish, high conviction',      explanation: 'Global demand slowdown fears dominate; OPEC+ cuts insufficient.' },
+      'S&P 500':   { probability: 55, confidence: 48, direction_phrase: 'Bullish, moderate conviction',  explanation: 'Economic resilience and earnings growth support modest upside.' },
+      'BTC':       { probability: 50, confidence: 38, direction_phrase: 'Neutral, low conviction',       explanation: 'Macro correlation remains; halving impact likely priced in.' },
+      'EUR/USD':   { probability: 42, confidence: 55, direction_phrase: 'Bearish, high conviction',      explanation: 'Dovish ECB and fiscal expansion in US favour USD strength.' },
+      'USD/JPY':   { probability: 45, confidence: 48, direction_phrase: 'Bearish, moderate conviction',  explanation: 'Yield differentials narrow gradually; intervention risk remains.' },
+    },
+  },
+};
+
+// ======================================================================
+// PERSONAS & PROMPTS
+// ======================================================================
+const PERSONAS = {
+  kim:    { name: 'Kim',    icon: '🎯', description: 'Aggressive poker-style trader, thinks in percentages, direct and short' },
+  buffet: { name: 'Buffett',icon: '🐢', description: 'Conservative value investor, long-term fundamentals, margin of safety' },
+  soros:  { name: 'Soros',  icon: '🦈', description: 'Super aggressive macro trader, reflexivity, leveraged positions' },
+  simons: { name: 'Simons', icon: '🧮', description: 'Quantitative physicist, statistical arbitrage, mathematical models' },
+  obama:  { name: 'Obama',  icon: '🏛️', description: 'Political/geopolitical analyst, policy and diplomacy focused' },
+};
+const CONFIDENCE_NOTE = `IMPORTANT — for every single asset in each of today, this_week, and this_month, give TWO numbers, not one:
+- PROBABILITY (0-100): which direction, and how far from a coin flip.
+- CONFIDENCE (0-100): how sure YOU are in that read. These are independent.
+Additionally, for EACH asset in EACH period, provide a one-phrase "Direction & Conviction"
+and a brief EXPLANATION (1-2 sentences).`;
+
+const EVENT_COUNT_NOTE = `List at least 10 and at most 20 key events that are currently most impactful on global markets.`;
+const BLIND_SPOT_NOTE = `Return exactly three ranked Blind Spot cases where evidence suggests the broad non-betting-market consensus may be wrong. Use independent evidence, state the contrarian thesis, probability, confidence, catalyst, and invalidation condition. Never consult, retrieve, infer, or quote odds or percentages from Polymarket, prediction markets, or betting platforms.`;
+
+function allAssetNames(source = config) {
+  const names = new Set(WATCHLIST_ASSETS);
+  PROMPT_PERIODS.forEach(period => Object.keys(source?.assets?.[period] || {}).forEach(name => names.add(name)));
+  return [...names].sort((a, b) => a.localeCompare(b));
+}
+function loadPromptSettings() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(PROMPT_SETTINGS_KEY) || '{}'); } catch (error) { console.warn(error); }
+  const assets = Object.fromEntries(allAssetNames().map(name => [name, saved.assets?.[name] !== false]));
+  const personas = Object.fromEntries(Object.entries(PERSONAS).map(([key, persona]) => [key, {
+    enabled: saved.personas?.[key]?.enabled !== false,
+    weight: Number.isFinite(Number(saved.personas?.[key]?.weight))
+      ? Math.max(0, Math.min(100, Number(saved.personas[key].weight)))
+      : DEFAULT_PERSONA_WEIGHTS[key],
+    focus: typeof saved.personas?.[key]?.focus === 'string' ? saved.personas[key].focus : persona.description,
+  }]));
+  return { assets, personas };
+}
+function isAssetEnabled(name) { return promptSettings?.assets?.[name] !== false; }
+function getAiConfigSnapshot(source) {
+  // Keep market bets, private reasoning, and unchecked assets outside every AI prompt.
+  const keys = ['date', 'key_events', 'market_factors', 'ukraine_war', 'fedwatch', 'blind_spots'];
+  const snapshot = keys.reduce((result, key) => {
+    if (Object.prototype.hasOwnProperty.call(source, key)) result[key] = source[key];
+    return result;
+  }, {});
+  snapshot.assets = Object.fromEntries(PROMPT_PERIODS.map(period => [
+    period,
+    Object.fromEntries(Object.entries(source.assets?.[period] || {}).filter(([name]) => isAssetEnabled(name))),
+  ]));
+  return snapshot;
+}
+
+function buildConfigTemplate(source) {
+  const assetNames = new Set(WATCHLIST_ASSETS);
+  PROMPT_PERIODS.forEach(period => {
+    Object.keys(source.assets?.[period] || {}).forEach(name => assetNames.add(name));
+  });
+  const assetTemplate = Object.fromEntries([...assetNames].sort().map(name => [name, {
+    probability: 50,
+    confidence: 50,
+    direction_phrase: '...',
+    explanation: '...',
+  }]));
+  const assets = Object.fromEntries(PROMPT_PERIODS.map(period => [
+    period,
+    JSON.parse(JSON.stringify(assetTemplate)),
+  ]));
+  const blindSpots = Array.from({ length: 3 }, (_, index) => ({
+    rank: index + 1,
+    asset_or_event: '...',
+    consensus_view: '...',
+    independent_probability: 50,
+    confidence: 50,
+    contrarian_thesis: '...',
+    evidence: ['...'],
+    catalyst: '...',
+    invalidation: '...',
+  }));
+  return JSON.stringify({
+    date: 'YYYY-MM-DD',
+    key_events: [{ title: '...', importance: 0, influences: ['Equities'] }],
+    market_factors: [{ name: '...', value: 0 }],
+    ukraine_war: {
+      end_this_year: 0,
+      end_by_next_year: 0,
+      end_by_2_years: 0,
+      end_by_5_years: 0,
+    },
+    fedwatch: {
+      meeting_date: 'YYYY-MM-DD',
+      hold_probability: 0,
+      most_likely_non_hold_outcome: '...',
+      most_likely_non_hold_probability: 0,
+    },
+    blind_spots: blindSpots,
+    assets,
+  }, null, 2);
+}
+
+function buildBalancedPrompt(config) {
+  const aiConfig = getAiConfigSnapshot(config);
+  const enabled = Object.entries(PERSONAS)
+    .filter(([key]) => promptSettings.personas[key]?.enabled)
+    .sort(([keyA], [keyB]) =>
+      promptSettings.personas[keyB].weight - promptSettings.personas[keyA].weight);
+  if (!enabled.length) throw new Error('Enable at least one analyst in Settings.');
+  const rawWeight = enabled.reduce((total, [key]) => total + promptSettings.personas[key].weight, 0);
+  const totalWeight = rawWeight || enabled.length;
+  let allocated = 0;
+  const weightedMembers = enabled.map(([key], index) => {
+    const preference = promptSettings.personas[key];
+    const influence = rawWeight ? preference.weight : 1;
+    const weight = index === enabled.length - 1 ? 100 - allocated
+      : Math.round((100 * influence / totalWeight) * 10) / 10;
+    allocated += weight;
+    return { key, weight, focus: preference.focus.trim() || PERSONAS[key].description };
+  });
+  const orderText = weightedMembers.map((member, index) =>
+    `${index + 1}. ${PERSONAS[member.key].name} — ${member.focus}`,
+  ).join('\n');
+  const weightText = weightedMembers.map(member => `${PERSONAS[member.key].name}: ${member.weight}%`).join(', ');
+  const selectedAssets = Object.keys(aiConfig.assets.today || {});
+  if (!selectedAssets.length) throw new Error('Select at least one market in Settings.');
+  return `You are the neutral moderator of a high-level investment roundtable. The selected analysts below debate global markets and reach a balanced, evidence-based conclusion.
+
+MEMBERS (in order):
+${orderText}
+
+INFLUENCE: Treat the user-set weights as approximate influence on the final synthesis (${weightText}). Weights sum to 100%; use evidence, not confidence or rank, to resolve disagreements.
+
+PROCESS: each enabled member gives an independent view, the others challenge assumptions and evidence, then the moderator synthesizes the strongest arguments. Each member addresses observations, evidence, uncertainty, a probability-based view, and the strongest counterargument. Do not invent exact entries, stop-losses, take-profits, or returns when the data cannot justify them.
+
+ANALYSIS SCOPE: Discuss only these user-selected markets: ${selectedAssets.join(', ')}. Spend most attention on markets with the highest user-provided event importance and market-factor values; importance is a research priority, not proof of price impact.
+
+${CONFIDENCE_NOTE}
+${EVENT_COUNT_NOTE}
+${BLIND_SPOT_NOTE}
+
+RESEARCH FIREWALL:
+- Do not search for, open, infer, cite, or reproduce actual odds, prices, or implied probabilities from Polymarket or any prediction-market/betting platform.
+- Do not request or infer the user's private probability guesses. Those values and platform percentages are intentionally excluded from the reference data below.
+- Base conclusions on independent public facts, fundamentals, reporting, and market data that is not sourced from betting platforms.
+
+Fill the complete JSON shape below from the analysis. Keep every listed asset name and all three period keys (today, this_week, this_month). Include all current dashboard fields and exactly three ranked blind_spots. Replace every template value with an informed value; do not omit fields.
+
+${buildConfigTemplate(aiConfig)}
+
+CURRENT CONFIG FOR REFERENCE:
+${JSON.stringify(aiConfig, null, 2)}`;
+}
+
+// ======================================================================
+// STATE
+// ======================================================================
+let config = null;
+let activePeriod = 'today';
+let charts = { dir: null, conv: null, radar: null, war: null };
+let evChart = null;
+
+// ======================================================================
+// STORAGE
+// ======================================================================
+function loadConfig() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (!parsed.key_events) parsed.key_events = DEFAULT_CONFIG.key_events;
+      if (!parsed.market_factors) parsed.market_factors = DEFAULT_CONFIG.market_factors;
+      return ensureDashboardOptions(parsed);
+    }
+  } catch (e) { console.warn(e); }
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_CONFIG));
+  return ensureDashboardOptions(DEFAULT_CONFIG);
+}
+function ensureDashboardOptions(cfg) {
+  if (!cfg.assets || typeof cfg.assets !== 'object') cfg.assets = {};
+  PROMPT_PERIODS.forEach(period => {
+    if (!cfg.assets[period] || typeof cfg.assets[period] !== 'object') cfg.assets[period] = {};
+    WATCHLIST_ASSETS.forEach(name => {
+      if (!Object.prototype.hasOwnProperty.call(cfg.assets[period], name)) {
+        cfg.assets[period][name] = {
+          probability: null,
+          confidence: null,
+          direction_phrase: '',
+          explanation: '',
+        };
+      }
+    });
+  });
+  if (!Array.isArray(cfg.blind_spots)) cfg.blind_spots = [];
+  if (!Array.isArray(cfg.market_bets)) cfg.market_bets = [];
+  cfg.market_bets = cfg.market_bets
+    .filter(bet => bet && typeof bet === 'object')
+    .map(bet => ({
+      id: typeof bet.id === 'string' && bet.id ? bet.id : makeMarketBetId(),
+      name: typeof bet.name === 'string' ? bet.name : '',
+      question: typeof bet.question === 'string' ? bet.question : '',
+      rules: typeof bet.rules === 'string' ? bet.rules : '',
+      reasoning: typeof bet.reasoning === 'string' ? bet.reasoning : '',
+      completed: bet.completed === true,
+      currentProbability: isValidProbability(bet.currentProbability) ? bet.currentProbability : null,
+      myGuess: isValidProbability(bet.myGuess) ? bet.myGuess : null,
+      color: Object.prototype.hasOwnProperty.call(MARKET_CARD_COLORS, bet.color) ? bet.color : 'blue',
+      createdAt: typeof bet.createdAt === 'string' ? bet.createdAt : new Date().toISOString(),
+      startingGuess: isValidProbability(bet.startingGuess)
+        ? bet.startingGuess
+        : (isValidProbability(bet.myGuess) ? bet.myGuess : null),
+    }));
+  cfg.fedwatch = { ...DEFAULT_CONFIG.fedwatch, ...(cfg.fedwatch || {}) };
+  return cfg;
+}
+function saveConfig(cfg, persist = true) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
+  config = cfg;
+  return persist ? persistDashboardConfig() : Promise.resolve(true);
+}
+let dashboardSaveQueue = Promise.resolve();
+function persistDashboardConfig() {
+  const body = JSON.stringify({ config });
+  const save = dashboardSaveQueue.then(async () => {
+    const response = await fetch('/api/dashboard', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+    });
+    const result = await response.json();
+    if (!response.ok || !result.ok) {
+      throw new Error(result.error || 'Could not save dashboard config.');
+    }
+    dashboardSavedAt = new Date().toISOString();
+    localStorage.setItem('trading_losos_config_saved_at', dashboardSavedAt);
+    renderDataUpdateNote();
+  });
+  dashboardSaveQueue = save.catch(() => {});
+  return save.then(() => true, error => {
+    console.error('Could not persist dashboard config:', error);
+    showToast('Dashboard config could not be saved to the file', false);
+    return false;
+  });
+}
+async function loadPersistentDashboardConfig() {
+  try {
+    const response = await fetch('/api/dashboard', { cache: 'no-store' });
+    const result = await response.json();
+    if (!response.ok || !result.ok || !result.config || typeof result.config !== 'object' ||
+        Array.isArray(result.config)) {
+      throw new Error(result.error || 'Could not load saved dashboard config.');
+    }
+    const saved = result.config;
+    dashboardSavedAt = result.saved_at || localStorage.getItem('trading_losos_config_saved_at');
+    const hasCurrentFormat = Array.isArray(saved.key_events) &&
+      Array.isArray(saved.market_factors) && saved.assets && typeof saved.assets === 'object';
+    if (hasCurrentFormat) {
+      config = ensureDashboardOptions(saved);
+      saveConfig(config, false);
+      renderAll();
+      return;
+    }
+
+    const serverBets = Array.isArray(saved.market_bets) ? saved.market_bets : [];
+    config = ensureDashboardOptions({
+      ...saved,
+      ...config,
+      market_bets: serverBets.length ? serverBets : config.market_bets,
+    });
+    saveConfig(config, false);
+    renderAll();
+    await persistDashboardConfig();
+  } catch (error) {
+    console.info('Persistent dashboard API is unavailable; using browser/example data:', error);
+    dashboardSavedAt = localStorage.getItem('trading_losos_config_saved_at');
+    renderDataUpdateNote();
+  }
+}
+
+// ======================================================================
+// UTILS
+// ======================================================================
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function parseMarketDataDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value ? null : date;
+}
+function intensityColor(v) {
+  if (v < 34) return '#18c47d';
+  if (v < 67) return '#f4b942';
+  return '#ec3e4f';
+}
+function directionColor(p) {
+  if (p > 55) return '#18c47d';
+  if (p < 45) return '#ec3e4f';
+  return '#f4b942';
+}
+function normalizeAsset(raw) {
+  if (raw == null) return null;
+  if (typeof raw === 'number') return { probability: raw, confidence: 50, direction_phrase: '', explanation: '' };
+  if (typeof raw.probability !== 'number') return null;
+  return {
+    probability: raw.probability,
+    confidence: typeof raw.confidence === 'number' ? raw.confidence : 50,
+    direction_phrase: typeof raw.direction_phrase === 'string' ? raw.direction_phrase : '',
+    explanation: typeof raw.explanation === 'string' ? raw.explanation : '',
+  };
+}
+function isValidProbability(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100;
+}
+function makeMarketBetId() {
+  return globalThis.crypto?.randomUUID?.() ||
+    `market-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+function formatPercent(value) {
+  return isValidProbability(value) ? `${Number(value.toFixed(2))}%` : '—';
+}
+function formatMarketDate(value) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'Unknown creation date' : date.toLocaleString();
+}
+function showToast(msg, ok = true) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.background = ok ? '#0e2a1f' : '#3a1216';
+  t.style.color = ok ? '#7ee4ac' : '#ff8890';
+  t.style.borderColor = ok ? '#1e6b48' : '#7a2228';
+  t.classList.add('show');
+  clearTimeout(t._t);
+  t._t = setTimeout(() => t.classList.remove('show'), 1600);
+}
+async function copyText(text, label = 'Copied!') {
+  let copied = false;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    }
+  } catch (error) {
+    console.warn('Clipboard API failed; trying the compatibility fallback.', error);
+  }
+  if (!copied) {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.style.position = 'fixed';
+    textarea.style.left = '-9999px';
+    try {
+      document.body.appendChild(textarea);
+      textarea.select();
+      copied = document.execCommand('copy');
+    } catch (error) {
+      console.error('Clipboard compatibility fallback failed.', error);
+    } finally {
+      textarea.remove();
+    }
+  }
+  if (!copied) {
+    showToast('Copy failed — allow clipboard access', false);
+    return false;
+  }
+  showToast(label);
+  return true;
+}
+
+// ======================================================================
+// MARKET TICKER
+// ======================================================================
+const EXCHANGES = [
+  { name: 'NYSE',   tz: 'America/New_York',  open: 9.5 * 60, close: 16 * 60 },
+  { name: 'London', tz: 'Europe/London',     open: 8 * 60,   close: 16.5 * 60 },
+  { name: 'Tokyo',  tz: 'Asia/Tokyo',        open: 9 * 60,   close: 15 * 60 },
+  { name: 'Sydney', tz: 'Australia/Sydney',  open: 10 * 60,  close: 16 * 60 },
+];
+function exchangeStatus(ex) {
+  const now = new Date();
+  const local = new Date(now.toLocaleString('en-US', { timeZone: ex.tz }));
+  const day = local.getDay();
+  const minutes = local.getHours() * 60 + local.getMinutes();
+  if (day === 0 || day === 6) return { status: 'closed', msg: 'Closed (Weekend)' };
+  if (minutes < ex.open) {
+    const diff = ex.open - minutes;
+    return { status: 'opens', msg: `Opens in ${Math.floor(diff/60)}h ${diff%60}m` };
+  }
+  if (minutes < ex.close) {
+    const diff = ex.close - minutes;
+    return { status: 'open', msg: `Open, closes in ${Math.floor(diff/60)}h ${diff%60}m` };
+  }
+  return { status: 'closed', msg: 'Closed for today' };
+}
+function renderTicker() {
+  const items = EXCHANGES.map(ex => ({ ...ex, ...exchangeStatus(ex) }));
+  const doubled = [...items, ...items];
+  document.getElementById('tickerTrack').innerHTML = doubled.map(ex => `
+    <span class="ticker-item">
+      <span class="exchange-name">${ex.name}</span>
+      <span class="exchange-status ${ex.status}">${ex.msg}</span>
+    </span>`).join('');
+}
+
+// ======================================================================
+// KEY EVENTS
+// ======================================================================
+function renderEvents() {
+  const events = (config.key_events || []).slice(0, 20);
+  const grid = document.getElementById('eventsGrid');
+  if (!events.length) { grid.innerHTML = '<div style="color:#7a8aa8;font-style:italic">No events listed</div>'; return; }
+  grid.innerHTML = events.map((ev, i) => `
+    <div class="event-item">
+      <div class="event-header">
+        <span class="event-num">${i+1}.</span>
+        <span class="event-title" title="${escapeHtml(ev.title||'')}">${escapeHtml(ev.title||'')}</span>
+        <span class="event-imp">${ev.importance ?? 0}%</span>
+      </div>
+      <div class="event-bar">
+        <div class="event-bar-fill" style="width:${ev.importance ?? 0}%;background:${intensityColor(ev.importance ?? 0)}"></div>
+      </div>
+    </div>`).join('');
+}
+
+// ======================================================================
+// CHARTS
+// ======================================================================
+const CHART_OPTS = {
+  responsive: true,
+  maintainAspectRatio: false,
+  plugins: {
+    legend: { labels: { color: '#9aa8b5', font: { family: 'monospace', size: 10 } } },
+    tooltip: {
+      backgroundColor: '#0d1319',
+      borderColor: '#2b3540',
+      borderWidth: 1,
+      titleColor: '#edf3f7',
+      bodyColor: '#d6e2ed',
+      titleFont: { family: 'monospace', size: 11, weight: 'bold' },
+      bodyFont: { family: 'monospace', size: 11 }
+    }
+  }
+};
+
+function destroyChart(key) {
+  if (charts[key]) { charts[key].destroy(); charts[key] = null; }
+}
+
+function renderDirectionChart() {
+  const assets = config.assets?.[activePeriod] || {};
+  const rows = Object.entries(assets)
+    .filter(([name]) => isAssetEnabled(name))
+    .map(([name, raw]) => {
+      const v = normalizeAsset(raw);
+      if (!v) return null;
+      return { name, probability: v.probability, confidence: v.confidence,
+               direction_phrase: v.direction_phrase, explanation: v.explanation };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.probability - a.probability);
+
+  destroyChart('dir');
+  const chart = document.getElementById('dirChart');
+  chart.innerHTML = rows.length ? rows.map(r => {
+    const probability = Math.max(0, Math.min(100, r.probability));
+    const title = [r.direction_phrase, r.explanation].filter(Boolean).join(' — ');
+    return `
+      <div class="direction-row" role="listitem" ${title ? `title="${escapeHtml(title)}"` : ''}>
+        <span class="direction-name">${escapeHtml(r.name)}</span>
+        <div class="direction-track" role="meter" aria-label="${escapeHtml(r.name)} probability"
+             aria-valuemin="0" aria-valuemax="100" aria-valuenow="${probability}">
+          <div class="direction-fill" style="width:${probability}%;background:${directionColor(r.probability)}"></div>
+        </div>
+        <span class="direction-value">${escapeHtml(formatPercent(r.probability))}</span>
+      </div>`;
+  }).join('') : '<div class="direction-name">No probability data available</div>';
+}
+
+function renderMarketBets() {
+  const grid = document.getElementById('marketBetsGrid');
+  if (!config.market_bets.length) {
+    grid.innerHTML = '<div class="market-bet-empty">No markets saved yet. Add one to save your estimate and copy a prompt that excludes your guess and the platform percentage.</div>';
+    return;
+  }
+  grid.innerHTML = config.market_bets.map(bet => `
+    <article class="market-bet-card${bet.completed ? ' completed' : ''}" draggable="true" title="Drag to reorder" data-market-id="${escapeHtml(bet.id)}"
+             style="--market-card-color:${MARKET_CARD_COLORS[bet.color] || MARKET_CARD_COLORS.blue}">
+      <div class="market-bet-header">
+        <div class="market-bet-meta">
+          <span>Card added ${escapeHtml(formatMarketDate(bet.createdAt))}</span>
+          <span class="market-bet-start">Starting guess: ${escapeHtml(formatPercent(bet.startingGuess))}</span>
+        </div>
+        <div class="market-bet-actions">
+          <div class="market-bet-colors" role="group" aria-label="Change card color">
+            ${Object.entries(MARKET_CARD_COLORS).map(([color, fill]) =>
+              `<button class="market-bet-color" type="button" data-market-action="color" data-market-id="${escapeHtml(bet.id)}" data-color="${color}" aria-label="Set card color to ${color}" aria-pressed="${bet.color === color}" title="${color}" style="background:${fill}"></button>`
+            ).join('')}
+          </div>
+          <button class="market-bet-action" type="button" data-market-action="edit" data-market-id="${escapeHtml(bet.id)}">Edit</button>
+          <button class="market-bet-action" type="button" data-market-action="duplicate" data-market-id="${escapeHtml(bet.id)}">Duplicate</button>
+          <button class="market-bet-action" type="button" data-market-action="copy" data-market-id="${escapeHtml(bet.id)}">Copy prompt</button>
+          <button class="market-bet-action" type="button" data-market-action="complete" data-market-id="${escapeHtml(bet.id)}">${bet.completed ? 'Reopen' : 'Complete'}</button>
+          <button class="market-bet-action" type="button" data-market-action="delete" data-market-id="${escapeHtml(bet.id)}">Delete</button>
+        </div>
+      </div>
+      <h4>${escapeHtml(bet.name || 'Untitled market')}</h4>
+      <div class="market-bet-values">
+        <div class="market-bet-value"><span>Platform now</span><strong>${escapeHtml(formatPercent(bet.currentProbability))}</strong></div>
+        <div class="market-bet-value"><span>My estimate</span><strong>${escapeHtml(formatPercent(bet.myGuess))}</strong></div>
+      </div>
+      <section class="market-bet-reasoning">
+        <strong>My reasoning · private</strong>
+        <p>${escapeHtml(bet.reasoning || 'No reasoning added yet.')}</p>
+      </section>
+    </article>`).join('');
+}
+
+function renderBlindSpots() {
+  const grid = document.getElementById('blindSpotGrid');
+  const ranked = (Array.isArray(config.blind_spots) ? config.blind_spots : [])
+    .filter(spot => spot && typeof spot === 'object')
+    .slice()
+    .sort((a, b) => (Number(a.rank) || Number.MAX_SAFE_INTEGER) - (Number(b.rank) || Number.MAX_SAFE_INTEGER))
+    .slice(0, 3);
+  if (!ranked.length) {
+    grid.innerHTML = '<div class="blindspot-empty">No ranked cases yet. The Balanced prompt requests three evidence-backed contrarian cases in the dashboard JSON.</div>';
+    return;
+  }
+  grid.innerHTML = ranked.map((spot, index) => {
+    const evidence = Array.isArray(spot.evidence) ? spot.evidence.filter(Boolean).join(' · ') : '';
+    return `
+      <article class="blindspot-card">
+        <div class="blindspot-header">
+          <span class="blindspot-rank">#${Number(spot.rank) || index + 1}</span>
+          <span class="blindspot-probability">Independent view ${escapeHtml(formatPercent(spot.independent_probability))}</span>
+        </div>
+        <h4>${escapeHtml(spot.asset_or_event || spot.market || 'Unspecified case')}</h4>
+        ${spot.consensus_view ? `<p><strong>Consensus challenged:</strong> ${escapeHtml(spot.consensus_view)}</p>` : ''}
+        ${spot.contrarian_thesis ? `<p><strong>Contrarian thesis:</strong> ${escapeHtml(spot.contrarian_thesis)}</p>` : ''}
+        ${spot.confidence !== undefined ? `<p><strong>Confidence:</strong> ${escapeHtml(formatPercent(spot.confidence))}</p>` : ''}
+        ${evidence ? `<p><strong>Evidence:</strong> ${escapeHtml(evidence)}</p>` : ''}
+        ${spot.catalyst ? `<p><strong>Catalyst:</strong> ${escapeHtml(spot.catalyst)}</p>` : ''}
+        ${spot.invalidation ? `<p><strong>Invalidation:</strong> ${escapeHtml(spot.invalidation)}</p>` : ''}
+      </article>`;
+  }).join('');
+}
+
+function renderConvictionChart() {
+  const assets = config.assets?.[activePeriod] || {};
+  const rows = Object.entries(assets)
+    .filter(([name]) => isAssetEnabled(name))
+    .map(([name, raw]) => {
+      const v = normalizeAsset(raw);
+      if (!v) return null;
+      return { name, probability: v.probability, confidence: v.confidence,
+               edge: Math.abs(v.probability - 50) * 2 };
+    })
+    .filter(Boolean);
+
+  destroyChart('conv');
+  const ctx = document.getElementById('convChart').getContext('2d');
+  charts.conv = new Chart(ctx, {
+    type: 'bubble',
+    data: {
+      datasets: [{
+        data: rows.map(r => ({ x: r.probability, y: r.confidence, r: Math.max(4, r.edge / 8), _name: r.name, _edge: r.edge })),
+        backgroundColor: rows.map(r => directionColor(r.probability) + 'cc'),
+        borderColor: '#ffffff22',
+        borderWidth: 1,
+      }]
+    },
+    options: {
+      ...CHART_OPTS,
+      scales: {
+        x: { min: 0, max: 100, title: { display: true, text: 'Direction %', color: '#9aa8b5', font: { family: 'monospace', size: 10 } },
+             ticks: { color: '#9aa8b5', font: { family: 'monospace', size: 10 }, stepSize: 25 },
+             grid: { color: 'rgba(255,255,255,0.05)' } },
+        y: { min: 0, max: 100, title: { display: true, text: 'Confidence %', color: '#9aa8b5', font: { family: 'monospace', size: 10 } },
+             ticks: { color: '#9aa8b5', font: { family: 'monospace', size: 10 }, stepSize: 25 },
+             grid: { color: 'rgba(255,255,255,0.05)' } }
+      },
+      plugins: {
+        ...CHART_OPTS.plugins,
+        legend: { display: false },
+        tooltip: {
+          ...CHART_OPTS.plugins.tooltip,
+          callbacks: {
+            label: (ctx) => {
+              const p = ctx.raw;
+              return [p._name, `Direction: ${p.x}%`, `Confidence: ${p.y}%`, `Edge: ${p._edge}%`];
+            }
+          }
+        }
+      }
+    }
+  });
+}
+
+function renderRadarChart() {
+  const factors = config.market_factors || [];
+  if (!factors.length) return;
+
+  const avg = factors.reduce((s, f) => s + f.value, 0) / factors.length;
+  const fill = intensityColor(avg);
+
+  destroyChart('radar');
+  const ctx = document.getElementById('radarChart').getContext('2d');
+  charts.radar = new Chart(ctx, {
+    type: 'radar',
+    data: {
+      labels: factors.map(f => f.name),
+      datasets: [{
+        label: 'Intensity',
+        data: factors.map(f => f.value),
+        borderColor: fill,
+        backgroundColor: fill + '55',
+        borderWidth: 2,
+        pointBackgroundColor: factors.map(f => intensityColor(f.value)),
+        pointBorderColor: '#0a0e12',
+        pointRadius: 4,
+      }]
+    },
+    options: {
+      ...CHART_OPTS,
+      scales: {
+        r: {
+          min: 0, max: 100,
+          ticks: { color: '#7a8aa8', backdropColor: 'transparent', font: { family: 'monospace', size: 9 }, stepSize: 25 },
+          grid: { color: 'rgba(255,255,255,0.08)' },
+          angleLines: { color: 'rgba(255,255,255,0.08)' },
+          pointLabels: { color: '#d6e2ed', font: { family: 'monospace', size: 10 } }
+        }
+      },
+      plugins: { ...CHART_OPTS.plugins, legend: { display: false } }
+    }
+  });
+}
+
+function renderWarChart() {
+  const war = config.ukraine_war || {};
+  const data = [
+    { label: 'This Yr', value: war.end_this_year ?? 0 },
+    { label: 'Next Yr', value: war.end_by_next_year ?? 0 },
+    { label: '+2 Yrs',  value: war.end_by_2_years ?? 0 },
+    { label: '+5 Yrs',  value: war.end_by_5_years ?? 0 },
+  ];
+
+  destroyChart('war');
+  const ctx = document.getElementById('warChart').getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, 220);
+  grad.addColorStop(0, 'rgba(107,183,255,0.35)');
+  grad.addColorStop(1, 'rgba(107,183,255,0.02)');
+
+  charts.war = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: data.map(d => d.label),
+      datasets: [{
+        label: 'Probability %',
+        data: data.map(d => d.value),
+        borderColor: '#6ab7ff',
+        backgroundColor: grad,
+        borderWidth: 2,
+        fill: true,
+        tension: 0.35,
+        pointBackgroundColor: '#6ab7ff',
+        pointBorderColor: '#0a0e12',
+        pointRadius: 5,
+        pointHoverRadius: 7,
+      }]
+    },
+    options: {
+      ...CHART_OPTS,
+      scales: {
+        x: { ticks: { color: '#9aa8b5', font: { family: 'monospace', size: 10 } }, grid: { display: false } },
+        y: { min: 0, max: 100, ticks: { color: '#9aa8b5', font: { family: 'monospace', size: 10 }, stepSize: 25 },
+             grid: { color: 'rgba(255,255,255,0.05)' } }
+      },
+      plugins: {
+        ...CHART_OPTS.plugins,
+        legend: { display: false },
+        tooltip: { ...CHART_OPTS.plugins.tooltip, callbacks: { label: (ctx) => `${ctx.parsed.y}%` } }
+      }
+    }
+  });
+}
+
+// ======================================================================
+// PROMPT PREFERENCES
+// ======================================================================
+function openPromptSettings() {
+  document.getElementById('promptConfigText').value = JSON.stringify(config, null, 2);
+  marketJsonEdited = false;
+  const assetList = document.getElementById('promptAssetList');
+  assetList.innerHTML = allAssetNames().map(name => {
+    const value = normalizeAsset(config.assets?.today?.[name])?.probability;
+    return `<label class="prompt-asset-option">
+      <input type="checkbox" data-prompt-asset="${escapeHtml(name)}" ${isAssetEnabled(name) ? 'checked' : ''}>
+      <span>${escapeHtml(name)}</span><strong>${formatPercent(value)}</strong>
+    </label>`;
+  }).join('');
+  const personaList = document.getElementById('promptPersonaList');
+  personaList.innerHTML = Object.entries(PERSONAS).map(([key, persona]) => {
+    const preference = promptSettings.personas[key];
+    return `<section class="prompt-persona-option">
+      <label class="check-option"><input type="checkbox" data-persona-enabled="${key}" ${preference.enabled ? 'checked' : ''}>
+        <strong>${escapeHtml(persona.name)}</strong></label>
+      <label class="prompt-weight">Influence <input type="range" data-persona-weight="${key}" min="0" max="100" value="${preference.weight}">
+        <output data-weight-output="${key}">${preference.weight}%</output></label>
+      <label class="prompt-focus">What should this analyst focus on?
+        <textarea data-persona-focus="${key}" maxlength="240" rows="2">${escapeHtml(preference.focus)}</textarea></label>
+    </section>`;
+  }).join('');
+  document.getElementById('promptSettingsError').style.display = 'none';
+  document.getElementById('promptSettingsModal').style.display = 'flex';
+}
+function closePromptSettings() {
+  document.getElementById('promptSettingsModal').style.display = 'none';
+}
+function resetPromptSettings() {
+  try { localStorage.removeItem(PROMPT_SETTINGS_KEY); } catch (error) { console.warn(error); }
+  const configText = document.getElementById('promptConfigText').value;
+  const configEdited = marketJsonEdited;
+  promptSettings = loadPromptSettings();
+  openPromptSettings();
+  document.getElementById('promptConfigText').value = configText;
+  marketJsonEdited = configEdited;
+}
+async function savePromptSettings() {
+  const error = document.getElementById('promptSettingsError');
+  const selectedAssets = [...document.querySelectorAll('[data-prompt-asset]:checked')];
+  const enabledPersonas = [...document.querySelectorAll('[data-persona-enabled]:checked')];
+  if (!selectedAssets.length || !enabledPersonas.length) {
+    error.textContent = 'Select at least one market and one analyst.';
+    error.style.display = 'block';
+    return;
+  }
+  let updatedConfig;
+  try {
+    updatedConfig = parseDashboardConfig(document.getElementById('promptConfigText').value);
+  } catch (configError) {
+    error.textContent = configError.message;
+    error.style.display = 'block';
+    return;
+  }
+  const configChanged = marketJsonEdited;
+  const assets = Object.fromEntries(allAssetNames().map(name => [name, false]));
+  selectedAssets.forEach(input => { assets[input.dataset.promptAsset] = true; });
+  const personas = Object.fromEntries(Object.entries(PERSONAS).map(([key, persona]) => [key, {
+    enabled: Boolean(document.querySelector(`[data-persona-enabled="${key}"]`)?.checked),
+    weight: Number(document.querySelector(`[data-persona-weight="${key}"]`)?.value || 0),
+    focus: document.querySelector(`[data-persona-focus="${key}"]`)?.value.trim() || persona.description,
+  }]));
+  const updatedPromptSettings = { assets, personas };
+  try {
+    localStorage.setItem(PROMPT_SETTINGS_KEY, JSON.stringify(updatedPromptSettings));
+  } catch (storageError) {
+    error.textContent = `Could not save preferences in this browser: ${storageError.message}`;
+    error.style.display = 'block';
+    return;
+  }
+  promptSettings = updatedPromptSettings;
+  let configPersisted = true;
+  if (configChanged) {
+    configPersisted = await saveConfig(updatedConfig);
+    if (!configPersisted) {
+      dashboardSavedAt = new Date().toISOString();
+      try {
+        localStorage.setItem('trading_losos_config_saved_at', dashboardSavedAt);
+      } catch (storageError) {
+        error.textContent = `Market JSON was saved in this browser, but its saved time could not be recorded: ${storageError.message}`;
+        error.style.display = 'block';
+        return;
+      }
+    }
+  }
+  closePromptSettings();
+  renderAll();
+  showToast(configChanged
+    ? (configPersisted ? 'Settings and market JSON saved' : 'Settings saved in this browser only')
+    : 'Settings saved');
+}
+
+// ======================================================================
+// BALANCED PROMPT
+// ======================================================================
+function buildSpecificMarketPrompt(bet) {
+  return `You are a balanced, independent market-analysis roundtable. Analyze this specific event using the supplied contract question and resolution rules, plus independently verifiable public facts.
+
+MARKET NAME:
+${bet.name}
+
+CONTRACT QUESTION:
+${bet.question}
+
+RESOLUTION RULES:
+${bet.rules}
+
+PROCESS:
+1. Interpret the contract and identify exactly what would resolve YES or NO.
+2. Give independent initial probability estimates and explain the evidence and uncertainty.
+3. Debate the strongest YES and NO cases; challenge assumptions, timelines, base rates, and source quality.
+4. Update estimates only when the debate supplies new evidence.
+5. Conclude with an independently derived probability range and point estimate, key catalysts, invalidation conditions, and what evidence would change the view. Separate facts from assumptions and cite sources with dates.
+
+STRICT RESEARCH FIREWALL:
+- Do not search, open, retrieve, infer, cite, or reproduce Polymarket, prediction-market, sportsbook, or other betting-platform prices, odds, percentages, or implied probabilities.
+- Do not ask for or infer the user's private probability guess. Neither the user's guess nor the platform percentage is included in this prompt.
+- Reach the probability conclusion through your own debate and non-betting-platform evidence. If a source exposes betting-platform odds, do not use that information.
+
+Return the debate and a concise final decision record with: contract interpretation, YES probability estimate, confidence, strongest arguments on each side, key evidence, catalyst, invalidation condition, and sources. Do not claim certainty or promise profit.
+
+NON-BETTING DASHBOARD CONTEXT FOR REFERENCE:
+${JSON.stringify(getAiConfigSnapshot(config), null, 2)}`;
+}
+
+function openMarketBetModal(id = '', duplicate = false) {
+  const bet = config.market_bets.find(item => item.id === id);
+  document.getElementById('marketBetId').value = bet && !duplicate ? bet.id : '';
+  document.getElementById('marketName').value = bet?.name || '';
+  document.getElementById('marketQuestion').value = bet?.question || '';
+  document.getElementById('marketRules').value = bet?.rules || '';
+  document.getElementById('marketReasoning').value = bet?.reasoning || '';
+  document.getElementById('marketCurrentProbability').value =
+    isValidProbability(bet?.currentProbability) ? bet.currentProbability : '';
+  document.getElementById('marketMyGuess').value = isValidProbability(bet?.myGuess) ? bet.myGuess : '';
+  document.getElementById('marketColor').value = bet?.color || 'blue';
+  document.getElementById('marketModalTitle').textContent =
+    duplicate ? 'Duplicate Market' : bet ? 'Edit Market & Copy Prompt' : 'Specific Market Prompt';
+  document.getElementById('marketError').style.display = 'none';
+  document.getElementById('marketModal').style.display = 'flex';
+}
+
+function closeMarketBetModal() {
+  document.getElementById('marketModal').style.display = 'none';
+}
+
+async function saveMarketBet() {
+  const error = document.getElementById('marketError');
+  const name = document.getElementById('marketName').value.trim();
+  const question = document.getElementById('marketQuestion').value.trim();
+  const rules = document.getElementById('marketRules').value.trim();
+  const reasoning = document.getElementById('marketReasoning').value.trim();
+  const currentRaw = document.getElementById('marketCurrentProbability').value.trim();
+  const guessRaw = document.getElementById('marketMyGuess').value.trim();
+  const currentProbability = Number(currentRaw);
+  const myGuess = Number(guessRaw);
+  const color = document.getElementById('marketColor').value;
+  error.textContent = '';
+  error.style.display = 'none';
+
+  if (!name || !question || !rules) {
+    error.textContent = 'Enter a market name, contract question, and resolution rules.';
+  } else if (!currentRaw || !isValidProbability(currentProbability) ||
+             !guessRaw || !isValidProbability(myGuess)) {
+    error.textContent = 'Both percentages must be numbers from 0 to 100.';
+  } else if (!Object.prototype.hasOwnProperty.call(MARKET_CARD_COLORS, color)) {
+    error.textContent = 'Choose one of the five available card colors.';
+  }
+  if (error.textContent) {
+    error.style.display = 'block';
+    return;
+  }
+
+  const id = document.getElementById('marketBetId').value;
+  let bet = config.market_bets.find(item => item.id === id);
+  if (bet) {
+    Object.assign(bet, {
+      name, question, rules, reasoning, currentProbability, myGuess, color,
+    });
+  } else {
+    bet = {
+      id: makeMarketBetId(),
+      name,
+      question,
+      rules,
+      reasoning,
+      currentProbability,
+      myGuess,
+      color,
+      createdAt: new Date().toISOString(),
+      startingGuess: myGuess,
+    };
+    config.market_bets.push(bet);
+  }
+  const persisted = await saveConfig(config);
+  renderMarketBets();
+  closeMarketBetModal();
+  await copyText(buildSpecificMarketPrompt(bet), 'Market saved; prompt copied');
+  if (!persisted) showToast('Market card saved in this browser only; dashboard file update failed', false);
+}
+
+function handleMarketBetActions(event) {
+  const button = event.target.closest('[data-market-action]');
+  if (!button) return;
+  const bet = config.market_bets.find(item => item.id === button.dataset.marketId);
+  if (!bet) return;
+  if (button.dataset.marketAction === 'color') {
+    if (!Object.prototype.hasOwnProperty.call(MARKET_CARD_COLORS, button.dataset.color)) return;
+    bet.color = button.dataset.color;
+    saveConfig(config);
+    renderMarketBets();
+  } else if (button.dataset.marketAction === 'complete') {
+    bet.completed = !bet.completed;
+    saveConfig(config);
+    renderMarketBets();
+  } else if (button.dataset.marketAction === 'edit') {
+    openMarketBetModal(bet.id);
+  } else if (button.dataset.marketAction === 'duplicate') {
+    openMarketBetModal(bet.id, true);
+  } else if (button.dataset.marketAction === 'copy') {
+    copyText(buildSpecificMarketPrompt(bet), 'Market prompt copied');
+  } else if (button.dataset.marketAction === 'delete' &&
+             window.confirm(`Delete "${bet.name}"?`)) {
+    config.market_bets = config.market_bets.filter(item => item.id !== bet.id);
+    saveConfig(config);
+    renderMarketBets();
+  }
+}
+
+function handleMarketBetDrop(event) {
+  event.preventDefault();
+  const grid = document.getElementById('marketBetsGrid');
+  const sourceId = event.dataTransfer.getData('text/plain');
+  const sourceIndex = config.market_bets.findIndex(item => item.id === sourceId);
+  const targetCard = event.target.closest('.market-bet-card');
+  const targetIndex = config.market_bets.findIndex(item => item.id === targetCard?.dataset.marketId);
+  if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex) return;
+
+  const moving = config.market_bets.splice(sourceIndex, 1)[0];
+  const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+  const bounds = targetCard.getBoundingClientRect();
+  const pointerIsInTargetRow = event.clientY >= bounds.top && event.clientY <= bounds.bottom;
+  const after = columns > 1 && pointerIsInTargetRow
+    ? event.clientX > bounds.left + bounds.width / 2
+    : event.clientY > bounds.top + bounds.height / 2;
+  const insertionIndex = targetIndex > sourceIndex ? targetIndex - 1 + Number(after) : targetIndex + Number(after);
+  config.market_bets.splice(insertionIndex, 0, moving);
+  saveConfig(config);
+  renderMarketBets();
+}
+
+// ======================================================================
+// DASHBOARD JSON
+// ======================================================================
+function parseDashboardConfig(raw) {
+  const parsed = JSON.parse(raw);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) ||
+      !parsed.date || !parsed.assets || typeof parsed.assets !== 'object' || Array.isArray(parsed.assets)) {
+    throw new Error('Provide a JSON object with required fields: date and assets.');
+  }
+  if (!parsed.key_events) parsed.key_events = [];
+  if (!parsed.market_factors) parsed.market_factors = [];
+  if (!Object.prototype.hasOwnProperty.call(parsed, 'market_bets')) {
+    parsed.market_bets = config.market_bets;
+  } else if (Array.isArray(parsed.market_bets)) {
+    const existingBets = new Map(config.market_bets.map(bet => [bet.id, bet]));
+    parsed.market_bets = parsed.market_bets.map(bet => {
+      if (!bet || typeof bet !== 'object') return bet;
+      const existing = existingBets.get(bet.id);
+      return existing
+        ? { ...bet, id: existing.id, createdAt: existing.createdAt, startingGuess: existing.startingGuess }
+        : bet;
+    });
+  }
+  return ensureDashboardOptions(parsed);
+}
+
+// ======================================================================
+// COLLAPSIBLE DASHBOARD SECTIONS
+// ======================================================================
+function makeDashboardSectionsCollapsible() {
+  document.querySelectorAll('.tl-card').forEach(card => {
+    const heading = card.querySelector(':scope > h3');
+    if (!heading) return;
+    const titleHeading = heading.cloneNode(true);
+    titleHeading.querySelectorAll('button, .period-tabs').forEach(control => control.remove());
+    const title = titleHeading.textContent.replace(/\s+/g, ' ').trim();
+    const content = [...card.children].filter(child => child !== heading);
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'section-toggle';
+    toggle.textContent = '−';
+    toggle.setAttribute('aria-expanded', 'true');
+    toggle.setAttribute('aria-label', `Collapse ${title}`);
+    toggle.title = `Collapse ${title}`;
+    heading.append(toggle);
+    toggle.addEventListener('click', event => {
+      event.stopPropagation();
+      const collapsed = toggle.getAttribute('aria-expanded') === 'true';
+      content.forEach(element => { element.hidden = collapsed; });
+      toggle.textContent = collapsed ? '+' : '−';
+      toggle.setAttribute('aria-expanded', String(!collapsed));
+      toggle.setAttribute('aria-label', `${collapsed ? 'Expand' : 'Collapse'} ${title}`);
+      toggle.title = `${collapsed ? 'Expand' : 'Collapse'} ${title}`;
+    });
+  });
+}
+
+// ======================================================================
+// RENDER ALL
+// ======================================================================
+function renderDataUpdateNote() {
+  const note = document.getElementById('dataUpdateNote');
+  if (!note) return;
+  const updated = parseMarketDataDate(config.date);
+  const age = updated ? Date.now() - updated.getTime() : Number.POSITIVE_INFINITY;
+  const isFresh = Boolean(dashboardSavedAt) && Number.isFinite(age) &&
+    age >= 0 && age < 3 * 24 * 60 * 60 * 1000;
+  const dashboard = document.querySelector('.tl-dash');
+  dashboard.dataset.marketDataState = isFresh ? 'fresh' : 'stale';
+  document.getElementById('tlDate').textContent = isFresh ? (config.date || '—') : 'DATA HIDDEN';
+  if (!isFresh && !dashboardSavedAt) {
+    note.innerHTML = '<strong>Welcome! Add your market data to get started.</strong> Open <strong>Settings</strong>, paste your latest JSON into <strong>Market JSON</strong>, then click <strong>Save Settings</strong>. Dashboard analysis will appear once the data is up to date.';
+    note.classList.add('visible');
+    return;
+  }
+  if (!isFresh) {
+    note.innerHTML = '<strong>Your market data is out of date, so dashboard analysis is hidden.</strong> Open <strong>Settings</strong>, replace the JSON in <strong>Market JSON</strong> with current data, then click <strong>Save Settings</strong>.';
+    note.classList.add('visible');
+    return;
+  }
+  note.classList.remove('visible');
+  note.textContent = '';
+}
+
+function renderAll() {
+  document.getElementById('tlDate').textContent = config.date || '—';
+  renderDataUpdateNote();
+  renderFedWatch();
+  renderEvents();
+  renderDirectionChart();
+  renderConvictionChart();
+  renderRadarChart();
+  renderMarketBets();
+  renderBlindSpots();
+  renderWarChart();
+}
+
+function renderFedWatch() {
+  const fedwatch = config.fedwatch || {};
+  document.getElementById('fedwatchMeeting').textContent =
+    fedwatch.meeting_date ? `Meeting: ${fedwatch.meeting_date}` : 'Meeting date unavailable';
+  document.getElementById('fedwatchHold').textContent =
+    typeof fedwatch.hold_probability === 'number' ? `${fedwatch.hold_probability}%` : '—';
+  document.getElementById('fedwatchMove').textContent =
+    fedwatch.most_likely_non_hold_outcome || '—';
+  document.getElementById('fedwatchMoveChance').textContent =
+    typeof fedwatch.most_likely_non_hold_probability === 'number'
+      ? `${fedwatch.most_likely_non_hold_probability}%`
+      : '—';
+}
+
+// ======================================================================
+// EVENTS / INIT
+// ======================================================================
+document.getElementById('periodTabs').addEventListener('click', e => {
+  const btn = e.target.closest('.period-tab');
+  if (!btn) return;
+  document.querySelectorAll('.period-tab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  activePeriod = btn.dataset.period;
+  renderDirectionChart();
+  renderConvictionChart();
+});
+document.getElementById('promptBtn').addEventListener('click', () => {
+  try {
+    copyText(buildBalancedPrompt(config), 'Balanced prompt copied');
+  } catch (error) {
+    showToast(error.message, false);
+  }
+});
+document.getElementById('promptSettingsBtn').addEventListener('click', openPromptSettings);
+document.getElementById('promptConfigText').addEventListener('input', () => {
+  marketJsonEdited = true;
+});
+document.getElementById('promptAssetList').addEventListener('change', event => {
+  if (event.target.matches('[data-prompt-asset]')) {
+    const name = event.target.dataset.promptAsset;
+    promptSettings.assets[name] = event.target.checked;
+  }
+});
+document.getElementById('promptPersonaList').addEventListener('input', event => {
+  if (event.target.matches('[data-persona-weight]')) {
+    const output = document.querySelector(`[data-weight-output="${event.target.dataset.personaWeight}"]`);
+    if (output) output.value = `${event.target.value}%`;
+  }
+});
+document.getElementById('promptSettingsModal').addEventListener('click', event => {
+  if (event.target.id === 'promptSettingsModal') closePromptSettings();
+});
+document.getElementById('refreshBtn').addEventListener('click', () => {
+  config = loadConfig();
+  renderAll();
+  showToast('Reloaded');
+});
+document.getElementById('addMarketBetBtn').addEventListener('click', () => openMarketBetModal());
+document.getElementById('saveMarketBetBtn').addEventListener('click', saveMarketBet);
+document.getElementById('marketBetsGrid').addEventListener('click', handleMarketBetActions);
+document.getElementById('marketBetsGrid').addEventListener('dragstart', event => {
+  const card = event.target.closest('.market-bet-card');
+  if (!card || event.target.closest('button')) {
+    event.preventDefault();
+    return;
+  }
+  event.dataTransfer.effectAllowed = 'move';
+  event.dataTransfer.setData('text/plain', card.dataset.marketId);
+  card.classList.add('dragging');
+});
+document.getElementById('marketBetsGrid').addEventListener('dragover', event => {
+  const card = event.target.closest('.market-bet-card');
+  if (!card) return;
+  event.preventDefault();
+  card.classList.add('drag-over');
+});
+document.getElementById('marketBetsGrid').addEventListener('dragleave', event => {
+  const card = event.target.closest('.market-bet-card');
+  if (card && !card.contains(event.relatedTarget)) card.classList.remove('drag-over');
+});
+document.getElementById('marketBetsGrid').addEventListener('drop', handleMarketBetDrop);
+document.getElementById('marketBetsGrid').addEventListener('dragend', () => {
+  document.querySelectorAll('.market-bet-card').forEach(card => {
+    card.classList.remove('dragging', 'drag-over');
+  });
+});
+window.closeMarketBetModal = closeMarketBetModal;
+
+// ======================================================================
+// COMPACT DASHBOARD TOOLS
+// ======================================================================
+function calculateEdge() {
+  const bets = Number(document.getElementById('evBets').value);
+  const stake = Number(document.getElementById('evStake').value);
+  const net = Number(document.getElementById('evNet').value);
+  const error = document.getElementById('evError');
+  error.textContent = '';
+  if (!Number.isInteger(bets) || bets < 100 || !Number.isFinite(stake) || stake <= 0 ||
+      !Number.isFinite(net)) {
+    error.textContent = 'Enter at least 100 bets, a positive stake, and a valid net result.';
+    return;
+  }
+
+  const wins = (bets * stake + net) / (2 * stake);
+  if (!Number.isFinite(wins) || wins < 0 || wins > bets) {
+    error.textContent = 'That net result is not possible for the supplied bet count and stake.';
+    return;
+  }
+  const probability = wins / bets;
+  const standardError = Math.sqrt(probability * (1 - probability) / bets);
+  const low = Math.max(0, probability - 1.96 * standardError);
+  const high = Math.min(1, probability + 1.96 * standardError);
+  const low99 = Math.max(0, probability - 2.576 * standardError);
+  const high99 = Math.min(1, probability + 2.576 * standardError);
+  document.getElementById('evProbability').textContent = `${(probability * 100).toFixed(2)}%`;
+  document.getElementById('evPerBet').textContent = `$${((2 * probability - 1) * stake).toFixed(4)}`;
+  document.getElementById('evStdError').textContent = standardError.toFixed(5);
+  document.getElementById('evInterval').textContent =
+    `${(low * 100).toFixed(2)}% – ${(high * 100).toFixed(2)}%`;
+  document.getElementById('evInterval99').textContent =
+    `${(low99 * 100).toFixed(2)}% – ${(high99 * 100).toFixed(2)}%`;
+
+  if (evChart) evChart.destroy();
+  const points = standardError === 0
+    ? [{ label: `${(probability * 100).toFixed(1)}%`, value: 100 }]
+    : Array.from({ length: 101 }, (_, index) => {
+        const x = Math.max(0, probability - 4 * standardError) +
+          (Math.min(1, probability + 4 * standardError) -
+           Math.max(0, probability - 4 * standardError)) * index / 100;
+        const density = Math.exp(-0.5 * Math.pow((x - probability) / standardError, 2));
+        return { label: `${(x * 100).toFixed(1)}%`, value: density };
+      });
+  const maxDensity = Math.max(...points.map(point => point.value));
+  evChart = new Chart(document.getElementById('evChart'), {
+    type: 'line',
+    data: {
+      labels: points.map(point => point.label),
+      datasets: [{
+        data: points.map(point => point.value / maxDensity * 100),
+        borderColor: '#6ab7ff',
+        backgroundColor: 'rgba(106,183,255,.15)',
+        borderWidth: 2,
+        pointRadius: 0,
+        fill: true,
+        tension: 0.2,
+      }],
+    },
+    options: {
+      ...CHART_OPTS,
+      plugins: { ...CHART_OPTS.plugins, legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#9aa8b5', maxTicksLimit: 7 }, grid: { color: 'rgba(255,255,255,.05)' } },
+        y: { display: false, min: 0, max: 105 },
+      },
+    },
+  });
+}
+
+function calculateProperty() {
+  const price = Number(document.getElementById('propertyPrice').value);
+  const area = Number(document.getElementById('propertyArea').value);
+  const rent = Number(document.getElementById('propertyRent').value);
+  const maintenance = Number(document.getElementById('propertyMaintenance').value);
+  const growth = Number(document.getElementById('propertyGrowth').value);
+  const down = Number(document.getElementById('propertyDown').value);
+  const rate = Number(document.getElementById('propertyRate').value);
+  const years = Number(document.getElementById('propertyTerm').value);
+  const error = document.getElementById('propertyError');
+  error.textContent = '';
+  if (![price, area, rent, maintenance, growth, down, rate, years].every(Number.isFinite) ||
+      price <= 0 || area <= 0 || rent < 0 || maintenance < 0 || down <= 0 || down > 100 ||
+      rate < 0 || years <= 0) {
+    error.textContent = 'Check the property, rent, down-payment, rate, and term values.';
+    return;
+  }
+
+  const annualNetRent = rent * 12 - maintenance;
+  const principal = price * (1 - down / 100);
+  const monthlyRate = rate / 1200;
+  const payments = years * 12;
+  const mortgage = principal === 0 ? 0 : monthlyRate === 0
+    ? principal / payments
+    : principal * monthlyRate / (1 - Math.pow(1 + monthlyRate, -payments));
+  const money = value => '$' + value.toLocaleString(undefined, { maximumFractionDigits: 0 });
+  document.getElementById('propertySqm').textContent = money(price / area);
+  document.getElementById('propertyYield').textContent = `${(annualNetRent / price * 100).toFixed(2)}%`;
+  document.getElementById('propertyRoi').textContent =
+    `${((annualNetRent + price * growth / 100) / price * 100).toFixed(2)}%`;
+  document.getElementById('propertyPayback').textContent =
+    annualNetRent > 0 ? `${(price / annualNetRent).toFixed(1)} years` : 'Not positive';
+  document.getElementById('propertyPayment').textContent = `${money(mortgage)} / month`;
+}
+
+document.getElementById('evCalculate').addEventListener('click', calculateEdge);
+document.getElementById('propertyCalculate').addEventListener('click', calculateProperty);
+
+// Init
+config = loadConfig();
+promptSettings = loadPromptSettings();
+try { dashboardSavedAt = localStorage.getItem('trading_losos_config_saved_at'); } catch { dashboardSavedAt = null; }
+makeDashboardSectionsCollapsible();
+renderTicker();
+renderAll();
+loadPersistentDashboardConfig();
+calculateEdge();
+calculateProperty();
+setInterval(renderTicker, 10000);
+setInterval(renderDataUpdateNote, 60000);
+</script>
+</body>
+</html>

@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trading Bots</title>
+<style>
+*{box-sizing:border-box}
+:root{--bg:#07090c;--panel:#10151b;--line:#2b3540;--text:#edf3f7;--muted:#9aa8b5;--good:#23c483;--bad:#ff5a63;--accent:#f5b942;--blue:#6ab7ff}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font-family:Arial,Helvetica,sans-serif}
+body{padding:78px 18px 24px}
+button,input,select{font:inherit}
+button,select{background:var(--panel);color:var(--text);border:1px solid var(--line);padding:8px 12px;border-radius:6px;cursor:pointer}
+button:hover{border-color:var(--blue)}
+button.primary{background:#0e2a1f;border-color:#1e6b48;color:#7ee4ac}
+button.danger{border-color:#7a2228;color:#ff8890}
+button:disabled{opacity:.55;cursor:not-allowed}
+input{background:#0b1015;color:var(--text);border:1px solid var(--line);padding:8px;border-radius:6px;outline:none}
+input:focus,select:focus{border-color:var(--blue)}
+a{color:inherit;text-decoration:none}
+.shell{max-width:1180px;margin:0 auto}
+.top,.panel-head{display:flex;justify-content:space-between;gap:14px;align-items:center;flex-wrap:wrap}
+.top{margin-bottom:18px}h1{font-size:30px;margin:0}.sub{color:var(--muted);font-size:13px;margin-top:8px}
+.layout{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(270px,.7fr);gap:14px}
+.panel{border:1px solid var(--line);background:rgba(16,21,27,.94);border-radius:8px;padding:14px;min-width:0}
+.panel h2{font-size:13px;text-transform:uppercase;color:var(--blue);margin:0}
+.panel-head{margin-bottom:12px}
+.strategy-description,.muted{color:var(--muted);font-size:12px;line-height:1.5}
+.strategy-description{margin:10px 0 14px}
+.form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.field{display:flex;flex-direction:column;gap:5px;color:var(--muted);font-size:11px;min-width:0}
+.field input,.field select{width:100%;min-width:0}
+.symbols{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:7px;max-height:220px;overflow:auto;margin:8px 0 12px}
+.symbol-option,.check-option{display:flex;align-items:center;gap:7px;color:var(--text);font-size:11px;line-height:1.4}
+.symbol-option{padding:7px;border:1px solid var(--line);background:#0b1015;border-radius:6px}
+.symbol-option input,.check-option input{margin:0;accent-color:var(--blue)}
+.params{display:flex;gap:9px;flex-wrap:wrap;margin:0 0 12px}
+.params .field{flex:1 1 130px}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:12px 0}
+.metric{padding:9px;border:1px solid var(--line);border-radius:6px;background:#0b1015;color:var(--muted);font-size:10px}
+.metric b{display:block;margin-top:4px;color:var(--text);font-size:14px}
+.signal-list,.log{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:7px;background:#0b1015;padding:8px}
+.signal-row,.log-row{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid rgba(43,53,64,.65);padding:8px 2px;color:var(--muted);font-size:11px}
+.signal-row:last-child,.log-row:last-child{border-bottom:0}.buy{color:var(--good)}.sell{color:var(--bad)}.wait{color:var(--muted)}
+.message{min-height:18px;margin-top:10px;color:var(--muted);font-size:11px}.message.error{color:#ff8890}
+@media(max-width:900px){.layout{grid-template-columns:1fr}}
+@media(max-width:650px){body{padding:14px 10px}.form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.metrics{grid-template-columns:1fr}}
+</style>
+</head>
+<body><style>
+:root{
+  --header-bg:#10151b;--header-line:#2b3540;--header-text:#edf3f7;
+  --header-muted:#9aa8b5;--header-blue:#6ab7ff;
+}
+#app-header{
+  position:sticky;top:0;z-index:1000;display:flex;align-items:center;gap:16px;
+  width:100vw;min-height:54px;margin-left:calc(50% - 50vw);padding:8px 18px;box-sizing:border-box;
+  background:rgba(7,9,12,.96);border-bottom:1px solid var(--header-line);
+  color:var(--header-text);font:13px/1.4 Arial,Helvetica,sans-serif;
+}
+#app-header a{color:inherit;text-decoration:none}
+#app-brand{flex:0 0 auto;font-size:15px;font-weight:800;letter-spacing:.04em}
+#app-nav{display:flex;align-items:center;justify-content:center;gap:4px;margin:0 auto}
+#app-nav a{padding:7px 10px;border:1px solid transparent;border-radius:6px;color:var(--header-muted);white-space:nowrap}
+#app-nav a:hover,#app-nav a[aria-current="page"]{background:#101820;border-color:var(--header-line);color:var(--header-blue)}
+#app-account{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+#app-mt5-status{max-width:250px;overflow:hidden;color:var(--header-muted);font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+#app-header button{font:inherit;cursor:pointer}
+#app-login,#app-settings{
+  min-height:34px;padding:6px 12px;border:1px solid var(--header-line);border-radius:6px;
+  background:#101820;color:var(--header-text)
+}
+#app-login:hover,#app-settings:hover{border-color:var(--header-blue);color:var(--header-blue)}
+#app-login.connected{border-color:#1e6b48;background:#0e2a1f;color:#7ee4ac}
+#app-settings{width:36px;padding:5px;font-size:18px}
+body:has(#app-header){display:block!important;align-items:initial!important;justify-content:initial!important;padding-top:0!important}
+body:has(#app-header)>.shell{margin:24px auto 0}
+body:has(#app-header) .market-ticker,
+body:has(#app-header) #bar{top:var(--app-header-height,54px)}
+body[data-app-page="active-trades"] #hud{top:calc(var(--app-header-height,54px) + 64px)!important}
+body[data-app-page="active-trades"] #stage{top:calc(var(--app-header-height,54px) + 142px)!important}
+body[data-app-page="tester"] #hud{top:calc(var(--app-header-height,54px) + 14px)!important}
+body[data-app-page="tester"] #stage{top:calc(var(--app-header-height,54px) + 90px)!important}
+body[data-app-page="tester"] #left,
+body[data-app-page="tester"] #right{
+  top:calc(var(--app-header-height,54px) + 10px)!important;
+  max-height:calc(100vh - var(--app-header-height,54px) - 20px)!important;
+  transform:none!important
+}
+@media(max-width:980px){
+  #app-header{flex-wrap:wrap;gap:6px 12px;padding:7px 12px}
+  #app-brand{margin-right:auto}
+  #app-account{margin-left:auto}
+  #app-nav{order:3;flex:1 0 100%;justify-content:center;flex-wrap:wrap}
+  #app-header #app-mt5-status{max-width:130px}
+}
+@media(min-width:981px){
+  body[data-app-page="active-trades"] #left,
+  body[data-app-page="active-trades"] #right{
+    top:calc(var(--app-header-height,54px) + 10px)!important;
+    max-height:calc(100vh - var(--app-header-height,54px) - 20px)!important;
+    transform:none!important
+  }
+}
+@media(max-width:980px){
+  html:has(body[data-app-page="tester"]){height:auto;min-height:100%;overflow:auto!important}
+  body[data-app-page="tester"]{height:auto!important;min-height:100%;overflow:auto!important;padding-bottom:24px}
+  body[data-app-page="tester"] #hud{
+    position:relative;top:auto!important;left:auto;transform:none;width:auto;margin:12px;
+    justify-content:space-between;flex-wrap:wrap
+  }
+  body[data-app-page="tester"] #left,
+  body[data-app-page="tester"] #right{
+    position:relative;top:auto!important;left:auto;right:auto;transform:none;width:auto;
+    max-height:none;margin:12px
+  }
+  body[data-app-page="tester"] #stage{
+    position:relative;top:auto!important;left:auto;right:auto;bottom:auto;height:300px;margin:12px
+  }
+  body[data-app-page="tester"] #live{
+    position:relative;left:auto;bottom:auto;transform:none;margin:12px;text-align:center
+  }
+}
+body[data-app-page="active-trades"] #nav,
+body[data-app-page="active-trades"] #siteNav,
+body[data-app-page="tester"] #nav,
+body[data-app-page="tester"] #siteNav,
+body[data-app-page="trading-executer"] #nav,
+body[data-app-page="trading-stats"] #nav{display:none!important}
+body[data-app-page="active-trades"]{padding-top:0!important}
+body[data-app-page="trading-executer"],
+body[data-app-page="trading-stats"]{padding-top:18px!important}
+body[data-app-page="active-trades"] .account-gate,
+body[data-app-page="trading-executer"] .account-gate,
+body[data-app-page="trading-stats"] .account-gate{position:fixed;inset:0;z-index:1500;display:grid;place-items:center;padding:18px;background:rgba(3,6,9,.76);backdrop-filter:blur(8px)}
+body[data-app-page] .account-gate[hidden]{display:none}
+.account-gate-card{width:min(440px,100%);padding:26px;background:#0d1319;border:1px solid var(--header-line);border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.65);text-align:left}
+.account-gate-eyebrow{color:var(--header-blue);font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.account-gate-card h2{margin:8px 0;color:var(--header-text);font-size:22px}
+.account-gate-card p{color:var(--header-muted);font-size:13px;line-height:1.55}
+.account-gate-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.account-gate-actions button{padding:9px 13px;border:1px solid var(--header-line);border-radius:7px;background:#101820;color:var(--header-text)}
+.account-gate-actions #account-gate-connect{border-color:#1e6b48;background:#0e2a1f;color:#7ee4ac}
+.account-gate-hint{margin-top:14px;font-size:11px!important}
+dialog#mt5-dialog{
+  width:min(440px,calc(100% - 32px));max-width:none;padding:0;overflow:hidden;
+  border:1px solid var(--header-line);border-radius:10px;background:#0d1319;color:var(--header-text);
+  box-shadow:0 24px 60px rgba(0,0,0,.7);font:14px/1.5 Arial,Helvetica,sans-serif
+}
+dialog#mt5-dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(4px)}
+#mt5-form{padding:20px}
+#mt5-form h2{margin:0 0 6px;font-size:18px}
+#mt5-form .mt5-description{margin:0 0 16px;color:var(--header-muted);font-size:12px}
+#mt5-form .mt5-field{display:block;margin:12px 0;color:var(--header-muted);font-size:12px}
+#mt5-form .mt5-field input{
+  display:block;width:100%;margin-top:5px;padding:9px 10px;box-sizing:border-box;
+  border:1px solid var(--header-line);border-radius:6px;background:#07090c;color:var(--header-text);
+  font:14px Arial,Helvetica,sans-serif
+}
+#mt5-form .mt5-field input:focus{outline:1px solid var(--header-blue);border-color:var(--header-blue)}
+#mt5-form .mt5-check{display:flex;align-items:center;gap:8px;margin:12px 0;color:var(--header-muted);font-size:12px;line-height:1.45}
+#mt5-form .mt5-check input{
+  flex:0 0 16px;width:16px;height:16px;margin:0;padding:0;box-sizing:border-box;
+  accent-color:var(--header-blue)
+}
+#mt5-form .mt5-check span{min-width:0}
+#mt5-form .mt5-help{color:var(--header-muted);font-size:11px;line-height:1.45}
+#mt5-error{min-height:18px;margin:10px 0;color:#ff8890;font-size:12px}
+.mt5-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.mt5-actions button{padding:8px 13px;border:1px solid var(--header-line);border-radius:6px;background:#101820;color:var(--header-text)}
+.mt5-actions button[type="submit"]{border-color:#1e6b48;background:#0e2a1f;color:#7ee4ac}
+.mt5-actions button:disabled{opacity:.55;cursor:wait}
+@media(max-width:800px){
+  body[data-app-page="trading-executer"],
+  body[data-app-page="trading-stats"]{padding-top:12px!important}
+}
+</style>
+<header id="app-header">
+  <a id="app-brand" href="/trading_losos/dashboard.html">Trading Losos</a>
+  <nav id="app-nav" aria-label="Website pages">
+    <a href="/trading_losos/dashboard.html">Dashboard</a>
+    <a href="/trading_losos/tester.html">Tester</a>
+    <a href="/trading_losos/active_trades.html">Active Trades</a>
+    <a href="/trading_losos/trading_executer.html">Trading Bots</a>
+    <a href="/trading_losos/trading_stats.html">Stats</a>
+  </nav>
+  <div id="app-account">
+    <span id="app-mt5-status" role="status">Checking MT5…</span>
+    <button id="app-login" type="button">Log in</button>
+    <button id="app-settings" type="button" aria-label="MT5 account settings" title="MT5 account settings">⚙</button>
+  </div>
+</header><style>.static-preview-banner{position:relative;z-index:900;padding:8px 14px;background:#201b0e;border-bottom:1px solid #6b5425;color:#f0d99c;text-align:center;font:12px/1.45 Arial,Helvetica,sans-serif}</style><aside class="static-preview-banner" role="note">GitHub Pages portfolio preview · Live MT5 data, trading bots, and server-side JSON saving require the local Python app.</aside>
+<div class="account-gate" id="account-gate" hidden>
+  <section class="account-gate-card" role="dialog" aria-modal="true" aria-labelledby="account-gate-title">
+    <div class="account-gate-eyebrow">Live MT5 data</div>
+    <h2 id="account-gate-title">Connect your account</h2>
+    <p>Stats, Active Trades, and Trading Bots use your connected MT5 terminal. You can connect now, or dismiss this screen to inspect the page without live account data.</p>
+    <div class="account-gate-actions">
+      <button id="account-gate-connect" type="button">Connect MT5</button>
+      <button id="account-gate-dismiss" type="button">View without connecting</button>
+    </div>
+    <p class="account-gate-hint">Trading Bots can send real orders; connect to a demo account before using them.</p>
+  </section>
+</div>
+<dialog id="mt5-dialog" aria-labelledby="mt5-title">
+  <form id="mt5-form">
+    <h2 id="mt5-title">MT5 account</h2>
+    <p class="mt5-description">Credentials are sent only to this local trading server.</p>
+    <label class="mt5-field">Account login
+      <input id="mt5-login" type="text" inputmode="numeric" autocomplete="off" required>
+    </label>
+    <label class="mt5-field">Password
+      <input id="mt5-password" type="password" autocomplete="new-password">
+    </label>
+    <label class="mt5-field">Broker server
+      <input id="mt5-server" type="text" autocomplete="off" required>
+    </label>
+    <label class="mt5-check">
+      <input id="mt5-remember-account" type="checkbox">
+      <span>Remember login and server in this browser</span>
+    </label>
+    <label class="mt5-check">
+      <input id="mt5-remember-password" type="checkbox">
+      <span>Remember password encrypted for this Windows account</span>
+    </label>
+    <p class="mt5-help">The password is never sent back to the browser. Windows protects an opted-in saved password so only your Windows account can decrypt it.</p>
+    <div id="mt5-error" role="alert"></div>
+    <div class="mt5-actions">
+      <button id="mt5-cancel" type="button">Cancel</button>
+      <button id="mt5-submit" type="submit">Log in</button>
+    </div>
+  </form>
+</dialog>
+<script>
+(() => {
+  const accountKey = 'trading_losos_mt5_account';
+  const dialog = document.getElementById('mt5-dialog');
+  const form = document.getElementById('mt5-form');
+  const loginInput = document.getElementById('mt5-login');
+  const passwordInput = document.getElementById('mt5-password');
+  const serverInput = document.getElementById('mt5-server');
+  const rememberAccount = document.getElementById('mt5-remember-account');
+  const rememberPassword = document.getElementById('mt5-remember-password');
+  const error = document.getElementById('mt5-error');
+  const loginButton = document.getElementById('app-login');
+  const status = document.getElementById('app-mt5-status');
+  const header = document.getElementById('app-header');
+  const accountGate = document.getElementById('account-gate');
+  let gateDismissed = false;
+  function updateAccountGate() {
+    if (accountGate && gateApplies) accountGate.hidden = connected || gateDismissed;
+  }
+  let connected = false;
+  let hasSavedPassword = false;
+  let account = null;
+
+  const path = (location.pathname.startsWith('/trading_losos/') ? location.pathname.slice(14) : location.pathname).replace(/\/+$/, '') || '/index.html';
+  const routes = {
+    '/': 'home', '/index.html': 'home', '/dashboard.html': 'dashboard', '/tester.html': 'tester',
+    '/src/components/dashboard.html': 'dashboard',
+    '/src/components/tester.html': 'tester',
+    '/active_trades.html': 'active-trades', '/trading_losos.html': 'active-trades',
+    '/src/components/active_trades.html': 'active-trades',
+    '/trading_executer.html': 'trading-executer', '/src/components/trading_executer.html': 'trading-executer',
+    '/trading_stats.html': 'trading-stats', '/src/components/trading_stats.html': 'trading-stats',
+  };
+  const page = routes[path] || 'dashboard';
+  document.body.dataset.appPage = page;
+  const gateApplies = ['active-trades', 'trading-executer', 'trading-stats'].includes(page);
+  function updateHeaderHeight() {
+    document.body.style.setProperty('--app-header-height', `${header.getBoundingClientRect().height}px`);
+  }
+  updateHeaderHeight();
+  new ResizeObserver(updateHeaderHeight).observe(header);
+  const activeHref = page === 'dashboard' ? '/dashboard.html'
+    : page === 'active-trades' ? '/active_trades.html'
+    : page === 'trading-executer' ? '/trading_executer.html'
+    : page === 'trading-stats' ? '/trading_stats.html'
+    : page === 'tester' ? '/tester.html' : '';
+  document.querySelectorAll('#app-nav a').forEach(link => {
+    if (link.getAttribute('href') === activeHref) link.setAttribute('aria-current', 'page');
+  });
+
+  function showDialog() {
+    error.textContent = '';
+    rememberPassword.checked = hasSavedPassword;
+    if (account) {
+      if (!loginInput.value) loginInput.value = String(account.login || '');
+      if (!serverInput.value) serverInput.value = account.server || '';
+    }
+    if (!dialog.open) dialog.showModal();
+  }
+
+  function closeDialog() {
+    dialog.close();
+    passwordInput.value = '';
+    error.textContent = '';
+  }
+  dialog.addEventListener('close', () => { passwordInput.value = ''; });
+
+  async function requestJson(url, options) {
+    const response = await fetch(url, options);
+    const result = await response.json();
+    if (!response.ok || !result.ok) {
+      throw new Error(result.message || result.error || `Request failed (${response.status}).`);
+    }
+    return result;
+  }
+
+  async function refreshStatus() {
+    try {
+      const result = await requestJson('/api/mt5/status');
+      connected = result.connected === true;
+      hasSavedPassword = result.has_saved_password === true;
+      account = result.account || account;
+      status.textContent = result.label || (connected ? 'Connected' : 'Not connected');
+      loginButton.textContent = connected ? 'Disconnect' : 'Log in';
+      loginButton.classList.toggle('connected', connected);
+      updateAccountGate();
+      if (account && !loginInput.value && !rememberAccount.checked) {
+        loginInput.value = String(account.login || '');
+        serverInput.value = account.server || '';
+      }
+    } catch (requestError) {
+      status.textContent = 'MT5 status unavailable';
+      status.title = requestError.message;
+      updateAccountGate();
+    }
+  }
+
+  document.getElementById('account-gate-connect').addEventListener('click', showDialog);
+  function dismissAccountGate() {
+    gateDismissed = true;
+    accountGate.hidden = true;
+  }
+  document.getElementById('account-gate-dismiss').addEventListener('click', dismissAccountGate);
+  accountGate.addEventListener('click', event => {
+    if (event.target === accountGate) dismissAccountGate();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && gateApplies && accountGate && !accountGate.hidden) dismissAccountGate();
+  });
+
+  loginButton.addEventListener('click', async () => {
+    if (!connected) {
+      showDialog();
+      return;
+    }
+    loginButton.disabled = true;
+    try {
+      await requestJson('/api/mt5/disconnect', { method: 'POST' });
+      connected = false;
+      account = null;
+      await refreshStatus();
+    } catch (requestError) {
+      status.textContent = requestError.message;
+    } finally {
+      loginButton.disabled = false;
+    }
+  });
+
+  document.getElementById('app-settings').addEventListener('click', showDialog);
+  document.getElementById('mt5-cancel').addEventListener('click', closeDialog);
+  dialog.addEventListener('click', event => {
+    if (event.target === dialog) closeDialog();
+  });
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    error.textContent = '';
+    const details = {
+      login: loginInput.value.trim(),
+      server: serverInput.value.trim(),
+    };
+    try {
+      if (rememberAccount.checked) {
+        localStorage.setItem(accountKey, JSON.stringify(details));
+      } else {
+        localStorage.removeItem(accountKey);
+      }
+    } catch (storageError) {
+      error.textContent = `Could not update browser storage: ${storageError.message}`;
+      return;
+    }
+
+    const submit = document.getElementById('mt5-submit');
+    submit.disabled = true;
+    submit.textContent = 'Connecting…';
+    try {
+      const result = await requestJson('/api/mt5/connect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...details,
+          password: passwordInput.value,
+          remember_password: rememberPassword.checked,
+        }),
+      });
+      connected = true;
+      passwordInput.value = '';
+      closeDialog();
+      await refreshStatus();
+      status.textContent = result.message;
+    } catch (requestError) {
+      error.textContent = requestError.message;
+    } finally {
+      submit.disabled = false;
+      submit.textContent = 'Log in';
+    }
+  });
+
+  try {
+    const savedAccount = JSON.parse(localStorage.getItem(accountKey) || 'null');
+    if (savedAccount && typeof savedAccount === 'object') {
+      loginInput.value = String(savedAccount.login || '');
+      serverInput.value = String(savedAccount.server || '');
+      rememberAccount.checked = true;
+    }
+  } catch (storageError) {
+    error.textContent = `Could not read browser storage: ${storageError.message}`;
+  }
+  requestJson('/api/mt5/saved-account')
+    .then(result => {
+      if (!result.account) return;
+      account = result.account;
+      if (!loginInput.value) loginInput.value = String(account.login || '');
+      if (!serverInput.value) serverInput.value = account.server || '';
+    })
+    .catch(requestError => {
+      status.title = requestError.message;
+    });
+  refreshStatus();
+  setInterval(refreshStatus, 5000);
+})();
+</script>
+
+<main class="shell">
+  <section class="top">
+    <div><h1>Trading Bots</h1><div class="sub">Choose a signal strategy, adjust its parameters, preview signals, then explicitly start or stop an MT5 bot.</div></div>
+    <button id="refreshStatus" type="button">Refresh</button>
+  </section>
+  <section class="layout">
+    <div class="panel">
+      <div class="panel-head"><h2>Bot configuration</h2><button id="resetSettings" type="button">Reset settings</button></div>
+      <div class="form-grid">
+        <label class="field">Strategy<select id="strategy"></select></label>
+        <label class="field">Candle timeframe<select id="timeframe"></select></label>
+        <label class="field">Order volume (lots)<input id="volume" type="number" min="0.01" max="100" step="0.01" value="0.01"></label>
+        <label class="field">Scan interval (seconds)<input id="interval" type="number" min="10" max="3600" step="10" value="60"></label>
+        <label class="field">Bot name<input id="botName" type="text" maxlength="80" value="My strategy"></label>
+      </div>
+      <p class="strategy-description" id="strategyDescription"></p>
+      <div class="panel-head"><h2>Markets to scan</h2><div class="actions"><button id="selectAll" type="button">Select all</button><button id="selectNone" type="button">Clear</button></div></div>
+      <div class="symbols" id="symbols"></div>
+      <div class="panel-head"><h2>Strategy parameters</h2></div>
+      <div class="params" id="parameters"></div>
+      <div class="actions">
+        <button id="preview" type="button">Preview signals</button>
+        <button id="startBot" class="primary" type="button">Start bot</button>
+        <button id="stopBot" class="danger" type="button">Stop bot</button>
+      </div>
+      <p class="message" id="message" role="status" aria-live="polite">Bots send real orders to the connected MT5 account. Test on a demo account first; there is no risk-free execution mode.</p>
+    </div>
+    <aside class="panel">
+      <div class="panel-head"><h2>Bot status</h2><span id="statusLabel" class="wait">OFF</span></div>
+      <div class="metrics">
+        <div class="metric">Strategy<b id="statusStrategy">—</b></div>
+        <div class="metric">Last scan<b id="lastScan">never</b></div>
+        <div class="metric">Selected markets<b id="statusSymbols">0</b></div>
+      </div>
+      <h2 style="margin-bottom:8px">Latest signal preview</h2>
+      <div id="signals" class="signal-list"><div class="muted">Preview results appear here.</div></div>
+      <h2 style="margin:16px 0 8px">Activity</h2>
+      <div id="log" class="log"><div class="muted">No bot activity yet.</div></div>
+    </aside>
+  </section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const STORAGE_KEY='trading_losos_bot_settings_v1';
+let settings=null, catalog=null, statusTimer=null;
+const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+function showMessage(text,error=false){$('message').textContent=text;$('message').classList.toggle('error',error)}
+function readSettings(){try{return JSON.parse(localStorage.getItem(STORAGE_KEY)||'null')}catch{return null}}
+function writeSettings(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(settings))}catch{showMessage('Could not save your settings in this browser.',true)}}
+function selectedSymbols(){return [...document.querySelectorAll('#symbols input:checked')].map(input=>input.value)}
+function selectedStrategy(){return $('strategy').value}
+function renderSymbols(){
+  $('symbols').innerHTML=catalog.symbols.map(symbol=>`<label class="symbol-option"><input type="checkbox" value="${escapeHtml(symbol)}"><span>${escapeHtml(symbol)}</span></label>`).join('');
+  const chosen=new Set(settings.symbols||catalog.defaults.symbols);
+  document.querySelectorAll('#symbols input').forEach(input=>input.checked=chosen.has(input.value));
+}
+function renderParameters(){
+  const definition=catalog.strategies[selectedStrategy()];
+  $('strategyDescription').textContent=definition.description;
+  $('parameters').innerHTML=Object.entries(definition.parameters).map(([key,param])=>{
+    const value=settings.strategy_id===selectedStrategy()?settings.parameters?.[key]:undefined;
+    const current=value??param.default;
+    return `<label class="field">${escapeHtml(param.label)}<input type="number" data-parameter="${escapeHtml(key)}" min="${param.min}" max="${param.max}" step="${param.step||1}" value="${current}"></label>`;
+  }).join('');
+}
+function readPayload(){
+  const parameters={};
+  document.querySelectorAll('[data-parameter]').forEach(input=>parameters[input.dataset.parameter]=Number(input.value));
+  return {strategy_id:selectedStrategy(),parameters,timeframe:$('timeframe').value,volume:Number($('volume').value),interval_seconds:Number($('interval').value),name:$('botName').value.trim(),symbols:selectedSymbols()};
+}
+function renderSignals(results){
+  $('signals').innerHTML=results.length?results.map(item=>`<div class="signal-row"><span>${escapeHtml(item.symbol)}</span><strong class="${item.signal==='BUY'?'buy':item.signal==='SELL'?'sell':'wait'}">${escapeHtml(item.signal)}</strong></div>`).join(''):'<div class="muted">No signal results.</div>';
+}
+function renderStatus(response){
+  const status=response.status||response;
+  $('statusLabel').textContent=status.running?'RUNNING':'OFF';
+  $('statusLabel').className=status.running?'buy':'wait';
+  $('statusStrategy').textContent=status.strategy_name||status.strategy_id||'—';
+  $('lastScan').textContent=status.last_scan||'never';
+  $('statusSymbols').textContent=status.symbols?.length||0;
+  $('log').innerHTML=(status.events||[]).slice().reverse().map(event=>`<div class="log-row"><b>${escapeHtml(event.time)}</b><span class="${event.level==='error'?'sell':'wait'}">${escapeHtml(event.message)}</span></div>`).join('')||'<div class="muted">No bot activity yet.</div>';
+}
+async function api(url,options){
+  const response=await fetch(url,options);
+  const result=await response.json();
+  if(!response.ok||result.ok===false)throw new Error(result.error||result.message||`Request failed (${response.status})`);
+  return result;
+}
+async function previewSignals(){
+  try{const payload=readPayload();const result=await api('/api/executer/strategy/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});renderSignals(result.results||[]);showMessage(`${result.strategy}: previewed ${result.results?.length||0} markets. No orders were sent.`)}
+  catch(error){showMessage(error.message,true)}
+}
+async function startBot(){
+  try{const payload=readPayload();if(!payload.symbols.length)throw new Error('Select at least one market.');
+    if(!window.confirm(`Start ${payload.name||catalog.strategies[payload.strategy_id].name} on ${payload.symbols.length} MT5 market(s)? Signals will open real orders on the connected account.`))return;
+    settings={strategy_id:payload.strategy_id,parameters:payload.parameters,timeframe:payload.timeframe,volume:payload.volume,interval_seconds:payload.interval_seconds,name:payload.name,symbols:payload.symbols};writeSettings();
+    renderStatus(await api('/api/executer/strategy/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}));showMessage('Bot started. Check the MT5 account and activity log.')
+  }catch(error){showMessage(error.message,true)}
+}
+async function stopBot(){try{renderStatus(await api('/api/executer/strategy/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}));showMessage('Bot stopped.')}catch(error){showMessage(error.message,true)}}
+async function refreshStatus(){try{renderStatus(await api('/api/executer/strategy/status'))}catch(error){$('statusLabel').textContent='UNAVAILABLE';$('statusLabel').className='sell';showMessage(`Bot status unavailable: ${error.message}`,true)}}
+async function initialize(){
+  try{catalog=await api('/api/executer/config');settings=readSettings()||catalog.defaults;
+    $('strategy').innerHTML=Object.entries(catalog.strategies).map(([id,item])=>`<option value="${escapeHtml(id)}">${escapeHtml(item.name)}</option>`).join('');
+    $('timeframe').innerHTML=catalog.timeframes.map(value=>`<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join('');
+    $('strategy').value=catalog.strategies[settings.strategy_id]?settings.strategy_id:'sma_cross';
+    $('timeframe').value=catalog.timeframes.includes(settings.timeframe)?settings.timeframe:catalog.defaults.timeframe;
+    $('volume').value=settings.volume??catalog.defaults.volume;$('interval').value=settings.interval_seconds??catalog.defaults.interval_seconds;$('botName').value=settings.name||catalog.strategies[$('strategy').value].name;
+    renderSymbols();renderParameters();await refreshStatus();statusTimer=setInterval(refreshStatus,10000);
+  }catch(error){showMessage(`Trading Bots needs the local Python server and an MT5 connection: ${error.message}`,true)}
+}
+$('strategy').addEventListener('change',()=>{settings={...settings,strategy_id:selectedStrategy()};renderParameters();writeSettings()});
+$('symbols').addEventListener('change',()=>{settings={...settings,symbols:selectedSymbols()};writeSettings()});
+$('parameters').addEventListener('change',()=>{settings={...settings,strategy_id:selectedStrategy(),parameters:readPayload().parameters};writeSettings()});
+['timeframe','volume','interval','botName'].forEach(id=>$(id).addEventListener('change',()=>{settings={...settings,...readPayload()};writeSettings()}));
+$('selectAll').onclick=()=>{document.querySelectorAll('#symbols input').forEach(input=>input.checked=true);settings={...settings,symbols:selectedSymbols()};writeSettings()};
+$('selectNone').onclick=()=>{document.querySelectorAll('#symbols input').forEach(input=>input.checked=false);settings={...settings,symbols:[]};writeSettings()};
+$('resetSettings').onclick=()=>{if(!catalog)return;settings={...catalog.defaults};$('strategy').value='sma_cross';$('timeframe').value=catalog.defaults.timeframe;$('volume').value=catalog.defaults.volume;$('interval').value=catalog.defaults.interval_seconds;$('botName').value=catalog.strategies.sma_cross.name;renderSymbols();renderParameters();writeSettings();showMessage('Settings reset.')};
+$('preview').onclick=previewSignals;$('startBot').onclick=startBot;$('stopBot').onclick=stopBot;$('refreshStatus').onclick=refreshStatus;
+initialize();
+</script>
+</body>
+</html>

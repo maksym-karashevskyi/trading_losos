@@ -1,0 +1,1212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Trading Tester — Multi-Pair Equity Viewer</title>
+<style>
+*{box-sizing:border-box}
+:root{--bg:#07090c;--panel:#10151b;--line:#2b3540;--text:#edf3f7;--muted:#9aa8b5;--good:#23c483;--bad:#ff5a63;--accent:#f5b942}
+html,body{margin:0;width:100%;min-height:100%;overflow-x:hidden;overflow-y:auto;background:var(--bg);color:var(--text);font-family:Arial,Helvetica,sans-serif}
+button,input,textarea{font:inherit}
+button{background:var(--panel);color:var(--text);border:1px solid var(--line);padding:8px 12px;cursor:pointer;border-radius:6px}
+button:hover,button.active{background:var(--accent);border-color:var(--accent);color:#111}
+button:disabled{opacity:0.5;cursor:not-allowed}
+input,textarea{width:100%;background:#0b1015;color:var(--text);border:1px solid var(--line);padding:8px;outline:none;border-radius:6px}
+input:focus,textarea:focus{border-color:var(--accent)}
+textarea{min-height:200px;resize:vertical;font-family:Consolas,Monaco,monospace;font-size:11px;line-height:1.45}
+
+/* HUD - Centered at top */
+#hud{position:fixed;top:15px;left:50%;transform:translateX(-50%);z-index:5;display:flex;gap:30px;align-items:center;padding:12px 28px;background:rgba(16,21,27,.95);border:1px solid var(--line);border-radius:40px;backdrop-filter:blur(8px);box-shadow:0 4px 20px rgba(0,0,0,0.3)}
+#total{font-size:36px;font-weight:800;line-height:1;letter-spacing:-0.5px}
+#total.good{color:var(--good)}
+#total.bad{color:var(--bad)}
+#meta{display:flex;gap:24px;font-size:12px;line-height:1.4;text-align:center;color:var(--muted)}
+#meta > div{display:flex;flex-direction:column;align-items:center;gap:4px}
+#meta b{font-size:16px;color:var(--text);font-weight:700}
+#bar{position:fixed;top:0;left:0;height:3px;background:var(--accent);z-index:6;width:0}
+
+/* Left and Right Panels - FIXED SCROLLING */
+#left,#right{position:fixed;top:50%;transform:translateY(-50%);width:280px;max-height:85vh;z-index:6;background:rgba(16,21,27,.94);border:1px solid var(--line);overflow-y:auto;overflow-x:hidden;padding:12px;border-radius:12px}
+#left{left:20px}
+#right{right:20px}
+
+/* custom scrollbar */
+#left::-webkit-scrollbar, #right::-webkit-scrollbar{width:6px}
+#left::-webkit-scrollbar-track, #right::-webkit-scrollbar-track{background:var(--line);border-radius:3px}
+#left::-webkit-scrollbar-thumb, #right::-webkit-scrollbar-thumb{background:var(--accent);border-radius:3px}
+
+/* Stage */
+#stage{position:fixed;top:90px;left:320px;right:320px;bottom:20px;z-index:1;background:linear-gradient(180deg,rgba(16,21,27,.36),rgba(7,9,12,.15));border-radius:12px;border:1px solid rgba(43,53,64,.5)}
+#chart{width:100%;height:100%;display:block}
+#tip{position:fixed;z-index:9;background:var(--panel);color:var(--text);border:1px solid var(--line);padding:10px;min-width:180px;font-size:12px;pointer-events:none;opacity:0;border-radius:8px}
+#tip.on{opacity:1}
+#live{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);z-index:8;font-size:11px;color:var(--muted);background:rgba(16,21,27,.8);padding:4px 12px;border-radius:20px}
+#tester-workspace{position:relative;height:calc(100vh - var(--app-header-height,54px));min-height:560px;overflow:hidden}
+body[data-app-page="tester"] #tester-workspace #bar{position:absolute!important;top:0!important}
+body[data-app-page="tester"] #tester-workspace #hud{position:absolute!important;top:14px!important}
+body[data-app-page="tester"] #tester-workspace #left,
+body[data-app-page="tester"] #tester-workspace #right{
+  position:absolute!important;top:10px!important;max-height:calc(100% - 20px)!important;
+  transform:none!important
+}
+body[data-app-page="tester"] #tester-workspace #stage{
+  position:absolute!important;top:90px!important;bottom:20px!important
+}
+body[data-app-page="tester"] #tester-workspace #live{position:absolute!important;bottom:8px!important}
+#volatility-lab{width:min(1440px,calc(100% - 40px));margin:36px auto 48px;padding:24px;
+  border:1px solid var(--line);border-radius:14px;background:linear-gradient(145deg,#10151b,#0b1015)}
+.volatility-header{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;margin-bottom:20px}
+.volatility-heading h2{margin:0 0 6px;font-size:22px}
+.volatility-heading p{max-width:760px;margin:0;color:var(--muted);font-size:13px;line-height:1.5}
+.volatility-fields{display:grid;grid-template-columns:repeat(5,minmax(120px,1fr));gap:12px;align-items:end}
+.volatility-fields label{min-width:0;color:var(--muted);font-size:12px}
+.volatility-fields input,.volatility-fields select{display:block;width:100%;margin-top:5px;padding:10px;background:#07090c;color:var(--text);border:1px solid var(--line);border-radius:6px;font:inherit}
+.volatility-target{grid-column:span 2}
+.volatility-target-line{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.volatility-target-line output{color:var(--text);font-size:16px;font-weight:700}
+.volatility-fields input[type="range"]{padding:8px 0;accent-color:var(--accent)}
+#volatilityRun{min-height:40px}
+#volatilityError{min-height:18px;margin:10px 0;color:#ff9aa0;font-size:12px}
+.volatility-summary{display:flex;align-items:stretch;gap:12px;margin:12px 0 16px}
+.volatility-probability{flex:1;display:flex;align-items:center;gap:16px;padding:14px 18px;border:1px solid #28543f;border-radius:9px;background:#0e2119}
+.volatility-probability span,.volatility-stat span{display:block;color:var(--muted);font-size:11px}
+.volatility-probability output{color:#7ee4ac;font-size:30px;font-weight:800;white-space:nowrap}
+.volatility-stat{min-width:150px;padding:12px 16px;border:1px solid var(--line);border-radius:9px;background:#0a0e12}
+.volatility-stat output{display:block;margin-top:5px;color:var(--text);font-size:15px;font-weight:700}
+.volatility-chart-card{padding:16px;border:1px solid var(--line);border-radius:10px;background:#07090c}
+.volatility-chart-title{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 10px;color:var(--text);font-size:13px}
+#probCurve{display:block;width:100%;height:440px}
+.volatility-note{margin:12px 0 0;color:var(--muted);font-size:11px;line-height:1.5}
+@media(max-width:980px){
+  #tester-workspace{height:auto;min-height:0;overflow:visible}
+  body[data-app-page="tester"] #tester-workspace #bar{position:absolute!important;top:0!important}
+  body[data-app-page="tester"] #tester-workspace #hud,
+  body[data-app-page="tester"] #tester-workspace #left,
+  body[data-app-page="tester"] #tester-workspace #right,
+  body[data-app-page="tester"] #tester-workspace #stage,
+  body[data-app-page="tester"] #tester-workspace #live{position:relative!important;top:auto!important;left:auto;right:auto;bottom:auto;
+    transform:none!important;width:auto;max-height:none;margin:12px}
+  body[data-app-page="tester"] #tester-workspace #stage{height:300px}
+  #volatility-lab{width:calc(100% - 24px);margin:24px 12px;padding:16px}
+  .volatility-header{display:block}
+  .volatility-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .volatility-target{grid-column:span 2}
+  .volatility-fields #volatilityRun{grid-column:span 2}
+  .volatility-summary{flex-wrap:wrap}
+  .volatility-probability{flex:1 1 100%;justify-content:space-between}
+  .volatility-stat{flex:1}
+  #probCurve{height:340px}
+}
+@media(max-width:520px){
+  #volatility-lab{padding:12px}
+  .volatility-fields{grid-template-columns:1fr 1fr;gap:8px}
+  .volatility-fields label{font-size:11px}
+  .volatility-stat{min-width:calc(50% - 6px)}
+  #probCurve{height:280px}
+}
+h2{font-size:13px;margin:0 0 12px;text-transform:uppercase;color:var(--accent);position:sticky;top:0;background:rgba(16,21,27,.98);padding:4px 0;z-index:1}
+.row{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:6px 0;font-size:12px}
+.row b{white-space:nowrap}
+.trade{border:1px solid var(--line);border-left:3px solid var(--accent);margin:0 0 6px;padding:6px;font-size:11px;line-height:1.4;background:rgba(255,255,255,.03);border-radius:6px}
+.trade.good{border-left-color:var(--good)}
+.trade.bad{border-left-color:var(--bad)}
+.trade b{font-size:12px}
+.muted{color:var(--muted)}
+.good{color:var(--good)}
+.bad{color:var(--bad)}
+.field{margin-bottom:10px}
+.field label{display:block;color:var(--muted);font-size:11px;margin-bottom:4px}
+.fee-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.fee-row .field{margin-bottom:0}
+.actions{display:grid;grid-template-columns:1fr 82px;gap:8px;margin:8px 0 12px}
+.empty{font-size:11px;color:var(--muted);padding:8px 0}
+.error{margin-top:8px;color:#ff9aa0;font-size:11px;line-height:1.4;background:rgba(255,90,99,0.1);padding:6px;border-radius:6px}
+.loading-status{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--accent);animation:pulse 1s infinite;margin-left:8px}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.3}}
+.cost-summary{background:rgba(245,185,66,0.1);padding:8px;border-radius:6px;margin-top:8px;font-size:11px}
+.cost-summary div{display:flex;justify-content:space-between;margin:2px 0}
+
+/* pair buttons section */
+.pair-buttons-section{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+.pair-buttons-title{font-size:11px;font-weight:bold;color:var(--accent);margin-bottom:10px;letter-spacing:0.5px;display:flex;justify-content:space-between;align-items:center}
+.btn-reset-overview{background:rgba(35,196,131,0.2);border:1px solid var(--good);color:var(--good);font-size:10px;padding:4px 8px;border-radius:20px;cursor:pointer}
+.btn-reset-overview:hover{background:var(--good);color:#111;border-color:var(--good)}
+.pair-buttons-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:6px;max-height:240px;overflow-y:auto;padding-right:4px}
+.pair-btn{background:#0b1015;border:1px solid var(--line);color:var(--text);padding:5px 4px;font-size:10px;border-radius:8px;transition:all 0.1s;cursor:pointer;text-align:center;white-space:nowrap;overflow-x:hidden;text-overflow:ellipsis}
+.pair-btn:hover{background:var(--accent);border-color:var(--accent);color:#111}
+.pair-btn.active-pair{background:var(--accent);color:#111;border-color:var(--accent);box-shadow:0 0 6px rgba(245,185,66,0.4)}
+.pair-summary{font-size:10px;margin-top:6px;text-align:center;color:var(--muted)}
+.comment-badge{font-size:9px;background:rgba(35,196,131,0.15);color:#9aa8b5;border-radius:10px;padding:2px 6px;margin-left:6px;display:inline-block}
+</style>
+</head>
+<body><style>
+:root{
+  --header-bg:#10151b;--header-line:#2b3540;--header-text:#edf3f7;
+  --header-muted:#9aa8b5;--header-blue:#6ab7ff;
+}
+#app-header{
+  position:sticky;top:0;z-index:1000;display:flex;align-items:center;gap:16px;
+  width:100vw;min-height:54px;margin-left:calc(50% - 50vw);padding:8px 18px;box-sizing:border-box;
+  background:rgba(7,9,12,.96);border-bottom:1px solid var(--header-line);
+  color:var(--header-text);font:13px/1.4 Arial,Helvetica,sans-serif;
+}
+#app-header a{color:inherit;text-decoration:none}
+#app-brand{flex:0 0 auto;font-size:15px;font-weight:800;letter-spacing:.04em}
+#app-nav{display:flex;align-items:center;justify-content:center;gap:4px;margin:0 auto}
+#app-nav a{padding:7px 10px;border:1px solid transparent;border-radius:6px;color:var(--header-muted);white-space:nowrap}
+#app-nav a:hover,#app-nav a[aria-current="page"]{background:#101820;border-color:var(--header-line);color:var(--header-blue)}
+#app-account{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+#app-mt5-status{max-width:250px;overflow:hidden;color:var(--header-muted);font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+#app-header button{font:inherit;cursor:pointer}
+#app-login,#app-settings{
+  min-height:34px;padding:6px 12px;border:1px solid var(--header-line);border-radius:6px;
+  background:#101820;color:var(--header-text)
+}
+#app-login:hover,#app-settings:hover{border-color:var(--header-blue);color:var(--header-blue)}
+#app-login.connected{border-color:#1e6b48;background:#0e2a1f;color:#7ee4ac}
+#app-settings{width:36px;padding:5px;font-size:18px}
+body:has(#app-header){display:block!important;align-items:initial!important;justify-content:initial!important;padding-top:0!important}
+body:has(#app-header)>.shell{margin:24px auto 0}
+body:has(#app-header) .market-ticker,
+body:has(#app-header) #bar{top:var(--app-header-height,54px)}
+body[data-app-page="active-trades"] #hud{top:calc(var(--app-header-height,54px) + 64px)!important}
+body[data-app-page="active-trades"] #stage{top:calc(var(--app-header-height,54px) + 142px)!important}
+body[data-app-page="tester"] #hud{top:calc(var(--app-header-height,54px) + 14px)!important}
+body[data-app-page="tester"] #stage{top:calc(var(--app-header-height,54px) + 90px)!important}
+body[data-app-page="tester"] #left,
+body[data-app-page="tester"] #right{
+  top:calc(var(--app-header-height,54px) + 10px)!important;
+  max-height:calc(100vh - var(--app-header-height,54px) - 20px)!important;
+  transform:none!important
+}
+@media(max-width:980px){
+  #app-header{flex-wrap:wrap;gap:6px 12px;padding:7px 12px}
+  #app-brand{margin-right:auto}
+  #app-account{margin-left:auto}
+  #app-nav{order:3;flex:1 0 100%;justify-content:center;flex-wrap:wrap}
+  #app-header #app-mt5-status{max-width:130px}
+}
+@media(min-width:981px){
+  body[data-app-page="active-trades"] #left,
+  body[data-app-page="active-trades"] #right{
+    top:calc(var(--app-header-height,54px) + 10px)!important;
+    max-height:calc(100vh - var(--app-header-height,54px) - 20px)!important;
+    transform:none!important
+  }
+}
+@media(max-width:980px){
+  html:has(body[data-app-page="tester"]){height:auto;min-height:100%;overflow:auto!important}
+  body[data-app-page="tester"]{height:auto!important;min-height:100%;overflow:auto!important;padding-bottom:24px}
+  body[data-app-page="tester"] #hud{
+    position:relative;top:auto!important;left:auto;transform:none;width:auto;margin:12px;
+    justify-content:space-between;flex-wrap:wrap
+  }
+  body[data-app-page="tester"] #left,
+  body[data-app-page="tester"] #right{
+    position:relative;top:auto!important;left:auto;right:auto;transform:none;width:auto;
+    max-height:none;margin:12px
+  }
+  body[data-app-page="tester"] #stage{
+    position:relative;top:auto!important;left:auto;right:auto;bottom:auto;height:300px;margin:12px
+  }
+  body[data-app-page="tester"] #live{
+    position:relative;left:auto;bottom:auto;transform:none;margin:12px;text-align:center
+  }
+}
+body[data-app-page="active-trades"] #nav,
+body[data-app-page="active-trades"] #siteNav,
+body[data-app-page="tester"] #nav,
+body[data-app-page="tester"] #siteNav,
+body[data-app-page="trading-executer"] #nav,
+body[data-app-page="trading-stats"] #nav{display:none!important}
+body[data-app-page="active-trades"]{padding-top:0!important}
+body[data-app-page="trading-executer"],
+body[data-app-page="trading-stats"]{padding-top:18px!important}
+body[data-app-page="active-trades"] .account-gate,
+body[data-app-page="trading-executer"] .account-gate,
+body[data-app-page="trading-stats"] .account-gate{position:fixed;inset:0;z-index:1500;display:grid;place-items:center;padding:18px;background:rgba(3,6,9,.76);backdrop-filter:blur(8px)}
+body[data-app-page] .account-gate[hidden]{display:none}
+.account-gate-card{width:min(440px,100%);padding:26px;background:#0d1319;border:1px solid var(--header-line);border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.65);text-align:left}
+.account-gate-eyebrow{color:var(--header-blue);font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.account-gate-card h2{margin:8px 0;color:var(--header-text);font-size:22px}
+.account-gate-card p{color:var(--header-muted);font-size:13px;line-height:1.55}
+.account-gate-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.account-gate-actions button{padding:9px 13px;border:1px solid var(--header-line);border-radius:7px;background:#101820;color:var(--header-text)}
+.account-gate-actions #account-gate-connect{border-color:#1e6b48;background:#0e2a1f;color:#7ee4ac}
+.account-gate-hint{margin-top:14px;font-size:11px!important}
+dialog#mt5-dialog{
+  width:min(440px,calc(100% - 32px));max-width:none;padding:0;overflow:hidden;
+  border:1px solid var(--header-line);border-radius:10px;background:#0d1319;color:var(--header-text);
+  box-shadow:0 24px 60px rgba(0,0,0,.7);font:14px/1.5 Arial,Helvetica,sans-serif
+}
+dialog#mt5-dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(4px)}
+#mt5-form{padding:20px}
+#mt5-form h2{margin:0 0 6px;font-size:18px}
+#mt5-form .mt5-description{margin:0 0 16px;color:var(--header-muted);font-size:12px}
+#mt5-form .mt5-field{display:block;margin:12px 0;color:var(--header-muted);font-size:12px}
+#mt5-form .mt5-field input{
+  display:block;width:100%;margin-top:5px;padding:9px 10px;box-sizing:border-box;
+  border:1px solid var(--header-line);border-radius:6px;background:#07090c;color:var(--header-text);
+  font:14px Arial,Helvetica,sans-serif
+}
+#mt5-form .mt5-field input:focus{outline:1px solid var(--header-blue);border-color:var(--header-blue)}
+#mt5-form .mt5-check{display:flex;align-items:center;gap:8px;margin:12px 0;color:var(--header-muted);font-size:12px;line-height:1.45}
+#mt5-form .mt5-check input{
+  flex:0 0 16px;width:16px;height:16px;margin:0;padding:0;box-sizing:border-box;
+  accent-color:var(--header-blue)
+}
+#mt5-form .mt5-check span{min-width:0}
+#mt5-form .mt5-help{color:var(--header-muted);font-size:11px;line-height:1.45}
+#mt5-error{min-height:18px;margin:10px 0;color:#ff8890;font-size:12px}
+.mt5-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.mt5-actions button{padding:8px 13px;border:1px solid var(--header-line);border-radius:6px;background:#101820;color:var(--header-text)}
+.mt5-actions button[type="submit"]{border-color:#1e6b48;background:#0e2a1f;color:#7ee4ac}
+.mt5-actions button:disabled{opacity:.55;cursor:wait}
+@media(max-width:800px){
+  body[data-app-page="trading-executer"],
+  body[data-app-page="trading-stats"]{padding-top:12px!important}
+}
+</style>
+<header id="app-header">
+  <a id="app-brand" href="/trading_losos/dashboard.html">Trading Losos</a>
+  <nav id="app-nav" aria-label="Website pages">
+    <a href="/trading_losos/dashboard.html">Dashboard</a>
+    <a href="/trading_losos/tester.html">Tester</a>
+    <a href="/trading_losos/active_trades.html">Active Trades</a>
+    <a href="/trading_losos/trading_executer.html">Trading Bots</a>
+    <a href="/trading_losos/trading_stats.html">Stats</a>
+  </nav>
+  <div id="app-account">
+    <span id="app-mt5-status" role="status">Checking MT5…</span>
+    <button id="app-login" type="button">Log in</button>
+    <button id="app-settings" type="button" aria-label="MT5 account settings" title="MT5 account settings">⚙</button>
+  </div>
+</header><style>.static-preview-banner{position:relative;z-index:900;padding:8px 14px;background:#201b0e;border-bottom:1px solid #6b5425;color:#f0d99c;text-align:center;font:12px/1.45 Arial,Helvetica,sans-serif}</style><aside class="static-preview-banner" role="note">GitHub Pages portfolio preview · Live MT5 data, trading bots, and server-side JSON saving require the local Python app.</aside>
+<div class="account-gate" id="account-gate" hidden>
+  <section class="account-gate-card" role="dialog" aria-modal="true" aria-labelledby="account-gate-title">
+    <div class="account-gate-eyebrow">Live MT5 data</div>
+    <h2 id="account-gate-title">Connect your account</h2>
+    <p>Stats, Active Trades, and Trading Bots use your connected MT5 terminal. You can connect now, or dismiss this screen to inspect the page without live account data.</p>
+    <div class="account-gate-actions">
+      <button id="account-gate-connect" type="button">Connect MT5</button>
+      <button id="account-gate-dismiss" type="button">View without connecting</button>
+    </div>
+    <p class="account-gate-hint">Trading Bots can send real orders; connect to a demo account before using them.</p>
+  </section>
+</div>
+<dialog id="mt5-dialog" aria-labelledby="mt5-title">
+  <form id="mt5-form">
+    <h2 id="mt5-title">MT5 account</h2>
+    <p class="mt5-description">Credentials are sent only to this local trading server.</p>
+    <label class="mt5-field">Account login
+      <input id="mt5-login" type="text" inputmode="numeric" autocomplete="off" required>
+    </label>
+    <label class="mt5-field">Password
+      <input id="mt5-password" type="password" autocomplete="new-password">
+    </label>
+    <label class="mt5-field">Broker server
+      <input id="mt5-server" type="text" autocomplete="off" required>
+    </label>
+    <label class="mt5-check">
+      <input id="mt5-remember-account" type="checkbox">
+      <span>Remember login and server in this browser</span>
+    </label>
+    <label class="mt5-check">
+      <input id="mt5-remember-password" type="checkbox">
+      <span>Remember password encrypted for this Windows account</span>
+    </label>
+    <p class="mt5-help">The password is never sent back to the browser. Windows protects an opted-in saved password so only your Windows account can decrypt it.</p>
+    <div id="mt5-error" role="alert"></div>
+    <div class="mt5-actions">
+      <button id="mt5-cancel" type="button">Cancel</button>
+      <button id="mt5-submit" type="submit">Log in</button>
+    </div>
+  </form>
+</dialog>
+<script>
+(() => {
+  const accountKey = 'trading_losos_mt5_account';
+  const dialog = document.getElementById('mt5-dialog');
+  const form = document.getElementById('mt5-form');
+  const loginInput = document.getElementById('mt5-login');
+  const passwordInput = document.getElementById('mt5-password');
+  const serverInput = document.getElementById('mt5-server');
+  const rememberAccount = document.getElementById('mt5-remember-account');
+  const rememberPassword = document.getElementById('mt5-remember-password');
+  const error = document.getElementById('mt5-error');
+  const loginButton = document.getElementById('app-login');
+  const status = document.getElementById('app-mt5-status');
+  const header = document.getElementById('app-header');
+  const accountGate = document.getElementById('account-gate');
+  let gateDismissed = false;
+  function updateAccountGate() {
+    if (accountGate && gateApplies) accountGate.hidden = connected || gateDismissed;
+  }
+  let connected = false;
+  let hasSavedPassword = false;
+  let account = null;
+
+  const path = (location.pathname.startsWith('/trading_losos/') ? location.pathname.slice(14) : location.pathname).replace(/\/+$/, '') || '/index.html';
+  const routes = {
+    '/': 'home', '/index.html': 'home', '/dashboard.html': 'dashboard', '/tester.html': 'tester',
+    '/src/components/dashboard.html': 'dashboard',
+    '/src/components/tester.html': 'tester',
+    '/active_trades.html': 'active-trades', '/trading_losos.html': 'active-trades',
+    '/src/components/active_trades.html': 'active-trades',
+    '/trading_executer.html': 'trading-executer', '/src/components/trading_executer.html': 'trading-executer',
+    '/trading_stats.html': 'trading-stats', '/src/components/trading_stats.html': 'trading-stats',
+  };
+  const page = routes[path] || 'dashboard';
+  document.body.dataset.appPage = page;
+  const gateApplies = ['active-trades', 'trading-executer', 'trading-stats'].includes(page);
+  function updateHeaderHeight() {
+    document.body.style.setProperty('--app-header-height', `${header.getBoundingClientRect().height}px`);
+  }
+  updateHeaderHeight();
+  new ResizeObserver(updateHeaderHeight).observe(header);
+  const activeHref = page === 'dashboard' ? '/dashboard.html'
+    : page === 'active-trades' ? '/active_trades.html'
+    : page === 'trading-executer' ? '/trading_executer.html'
+    : page === 'trading-stats' ? '/trading_stats.html'
+    : page === 'tester' ? '/tester.html' : '';
+  document.querySelectorAll('#app-nav a').forEach(link => {
+    if (link.getAttribute('href') === activeHref) link.setAttribute('aria-current', 'page');
+  });
+
+  function showDialog() {
+    error.textContent = '';
+    rememberPassword.checked = hasSavedPassword;
+    if (account) {
+      if (!loginInput.value) loginInput.value = String(account.login || '');
+      if (!serverInput.value) serverInput.value = account.server || '';
+    }
+    if (!dialog.open) dialog.showModal();
+  }
+
+  function closeDialog() {
+    dialog.close();
+    passwordInput.value = '';
+    error.textContent = '';
+  }
+  dialog.addEventListener('close', () => { passwordInput.value = ''; });
+
+  async function requestJson(url, options) {
+    const response = await fetch(url, options);
+    const result = await response.json();
+    if (!response.ok || !result.ok) {
+      throw new Error(result.message || result.error || `Request failed (${response.status}).`);
+    }
+    return result;
+  }
+
+  async function refreshStatus() {
+    try {
+      const result = await requestJson('/api/mt5/status');
+      connected = result.connected === true;
+      hasSavedPassword = result.has_saved_password === true;
+      account = result.account || account;
+      status.textContent = result.label || (connected ? 'Connected' : 'Not connected');
+      loginButton.textContent = connected ? 'Disconnect' : 'Log in';
+      loginButton.classList.toggle('connected', connected);
+      updateAccountGate();
+      if (account && !loginInput.value && !rememberAccount.checked) {
+        loginInput.value = String(account.login || '');
+        serverInput.value = account.server || '';
+      }
+    } catch (requestError) {
+      status.textContent = 'MT5 status unavailable';
+      status.title = requestError.message;
+      updateAccountGate();
+    }
+  }
+
+  document.getElementById('account-gate-connect').addEventListener('click', showDialog);
+  function dismissAccountGate() {
+    gateDismissed = true;
+    accountGate.hidden = true;
+  }
+  document.getElementById('account-gate-dismiss').addEventListener('click', dismissAccountGate);
+  accountGate.addEventListener('click', event => {
+    if (event.target === accountGate) dismissAccountGate();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && gateApplies && accountGate && !accountGate.hidden) dismissAccountGate();
+  });
+
+  loginButton.addEventListener('click', async () => {
+    if (!connected) {
+      showDialog();
+      return;
+    }
+    loginButton.disabled = true;
+    try {
+      await requestJson('/api/mt5/disconnect', { method: 'POST' });
+      connected = false;
+      account = null;
+      await refreshStatus();
+    } catch (requestError) {
+      status.textContent = requestError.message;
+    } finally {
+      loginButton.disabled = false;
+    }
+  });
+
+  document.getElementById('app-settings').addEventListener('click', showDialog);
+  document.getElementById('mt5-cancel').addEventListener('click', closeDialog);
+  dialog.addEventListener('click', event => {
+    if (event.target === dialog) closeDialog();
+  });
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    error.textContent = '';
+    const details = {
+      login: loginInput.value.trim(),
+      server: serverInput.value.trim(),
+    };
+    try {
+      if (rememberAccount.checked) {
+        localStorage.setItem(accountKey, JSON.stringify(details));
+      } else {
+        localStorage.removeItem(accountKey);
+      }
+    } catch (storageError) {
+      error.textContent = `Could not update browser storage: ${storageError.message}`;
+      return;
+    }
+
+    const submit = document.getElementById('mt5-submit');
+    submit.disabled = true;
+    submit.textContent = 'Connecting…';
+    try {
+      const result = await requestJson('/api/mt5/connect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...details,
+          password: passwordInput.value,
+          remember_password: rememberPassword.checked,
+        }),
+      });
+      connected = true;
+      passwordInput.value = '';
+      closeDialog();
+      await refreshStatus();
+      status.textContent = result.message;
+    } catch (requestError) {
+      error.textContent = requestError.message;
+    } finally {
+      submit.disabled = false;
+      submit.textContent = 'Log in';
+    }
+  });
+
+  try {
+    const savedAccount = JSON.parse(localStorage.getItem(accountKey) || 'null');
+    if (savedAccount && typeof savedAccount === 'object') {
+      loginInput.value = String(savedAccount.login || '');
+      serverInput.value = String(savedAccount.server || '');
+      rememberAccount.checked = true;
+    }
+  } catch (storageError) {
+    error.textContent = `Could not read browser storage: ${storageError.message}`;
+  }
+  requestJson('/api/mt5/saved-account')
+    .then(result => {
+      if (!result.account) return;
+      account = result.account;
+      if (!loginInput.value) loginInput.value = String(account.login || '');
+      if (!serverInput.value) serverInput.value = account.server || '';
+    })
+    .catch(requestError => {
+      status.title = requestError.message;
+    });
+  refreshStatus();
+  setInterval(refreshStatus, 5000);
+})();
+</script>
+
+<div id="tester-workspace">
+<div id="bar"></div>
+<div id="hud">
+<div id="total">$0.00</div>
+<div id="meta">
+<div>RETURN <b id="ret">0.0%</b></div>
+<div>WIN RATE <b id="win">0%</b></div>
+<div>TRADES <b id="count">0</b></div>
+<div>STATUS <b id="status">ready</b><span id="statusLoader" style="display:none;" class="loading-status"></span></div>
+</div>
+</div>
+
+<div id="left">
+<h2>📊 Trades</h2>
+<div class="row"><span>Initial</span><b id="initialView">$10,000.00</b></div>
+<div class="row"><span>Final</span><b id="finalView">$10,000.00</b></div>
+<div class="row"><span>Gross</span><b id="grossView">$0.00</b></div>
+<div class="row"><span>Costs</span><b id="costView">$0.00</b></div>
+<div class="cost-summary" id="costSummary" style="display:none;">
+<div><span>Commission:</span><b id="commissionTotal">$0.00</b></div>
+<div><span>Swap:</span><b id="swapTotal">$0.00</b></div>
+</div>
+<div id="trades"><div class="empty">Paste trades on the right, then run the backtest.</div></div>
+</div>
+
+<div id="right">
+<h2>⚙️ Tester Input</h2>
+<div class="field">
+<label>Initial balance</label>
+<input id="balance" type="number" step="100" value="10000">
+</div>
+<div class="fee-row">
+<div class="field">
+<label>Commission ($ per lot)</label>
+<input id="commission" type="number" step="0.5" value="0">
+</div>
+<div class="field">
+<label>Commission (%)</label>
+<input id="commissionPercent" type="number" step="0.01" value="0" placeholder="% of trade value">
+</div>
+</div>
+<div class="field">
+<label>Swap (points per day)</label>
+<input id="swap" type="number" step="0.1" value="0" placeholder="Swap points per day">
+</div>
+<div class="field">
+<label>Bulk trades (one per line) — <span class="comment-badge"># comments are ignored</span></label>
+<textarea id="bulk" spellcheck="false" placeholder="# BOJ HIKE +25bps — 2025-01-24 04:00 UTC
+USDJPY SELL 2025-01-24 04:00:00 2025-01-31 04:00:00 0.01
+EURJPY SELL 2025-01-24 04:00:00 2025-01-31 04:00:00 0.01
+
+# RBA CUT -25bps — 2025-02-18 03:30 UTC
+AUDUSD SELL 2025-02-18 03:30:00 2025-02-25 03:30:00 0.01"></textarea>
+</div>
+<div class="actions"><button id="run" class="active">🚀 Run Backtest</button><button id="clear">🗑️ Clear</button></div>
+<div id="drafts"></div>
+<div class="error" id="error"></div>
+
+<!-- Pair selector & view buttons -->
+<div class="pair-buttons-section">
+<div class="pair-buttons-title">
+<span>🔍 VIEW PER-PAIR EQUITY</span>
+<button id="backToOverallBtn" class="btn-reset-overview" style="display:none;">📈 Back to Overall</button>
+</div>
+<div id="pairButtonsGrid" class="pair-buttons-grid"></div>
+<div id="pairSummary" class="pair-summary"></div>
+</div>
+</div>
+
+<div id="stage"><canvas id="chart"></canvas></div>
+<div id="tip"></div>
+<div id="live">⚡ Live Backtest Engine · # comments are ignored · Click any pair button to see its isolated equity curve</div>
+</div>
+<section id="volatility-lab" aria-labelledby="volatilityTitle">
+<header class="volatility-header">
+  <div class="volatility-heading">
+    <h2 id="volatilityTitle">Volatility touch-probability lab</h2>
+    <p>Estimate the chance gold or silver reaches a price move at any point during your chosen horizon, using the selected index history.</p>
+  </div>
+</header>
+<div class="volatility-fields">
+  <label>Volatility index<select id="volatilityDataset" required><option value="">Loading…</option></select></label>
+  <label>History window
+    <select id="volatilityLookback">
+      <option value="all">All available history</option>
+      <option value="1y">Latest 1 year</option>
+      <option value="3y">Latest 3 years</option>
+      <option value="5y">Latest 5 years</option>
+    </select>
+  </label>
+  <label>Direction
+    <select id="volatilityDirection">
+      <option value="up">Rise to target</option>
+      <option value="down">Fall to target</option>
+    </select>
+  </label>
+  <label>Horizon (trading days)<input id="volatilityHorizon" type="number" min="1" max="252" step="1" value="5"></label>
+  <button id="volatilityRun" type="button">Calculate touch chance</button>
+  <label class="volatility-target">
+    <span class="volatility-target-line">Target move <output id="targetLabel">3.0%</output></span>
+    <input id="volatilityTarget" type="range" min="0.5" max="20" step="0.5" value="3">
+  </label>
+</div>
+<div id="volatilityError" role="status"></div>
+<div class="volatility-summary">
+  <div class="volatility-probability"><span>Estimated chance of touching target<br><small id="volatilitySummaryText">—</small></span><output id="volatilityProbability">—</output></div>
+  <div class="volatility-stat"><span>Average annualized volatility</span><output id="volatilityIv">—</output></div>
+  <div class="volatility-stat"><span>History sampled</span><output id="volatilitySample">—</output></div>
+</div>
+<div class="volatility-chart-card">
+  <h3 class="volatility-chart-title"><span>Touch probability by horizon</span><span id="volatilityChartMeta">—</span></h3>
+  <canvas id="probCurve" role="img" aria-label="Estimated probability of touching the selected price target over time"></canvas>
+</div>
+<p class="volatility-note">Model: zero-drift log-return diffusion with continuous monitoring, applying each valid daily implied-volatility reading as constant over the horizon and averaging the touch probabilities. The chart shows the chance of reaching the selected target by each trading day. This is a model estimate, not a realized-price backtest or a forecast; the selected window ends on the last date available in that CSV.</p>
+</section>
+
+<script>
+const $=id=>document.getElementById(id);
+const fmt=v=>(Number(v||0)>=0?"+":"-")+"$"+Math.abs(Number(v||0)).toFixed(2);
+const money=v=>"$"+Number(v||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+const tone=v=>Number(v)>0?"good":Number(v)<0?"bad":"flat";
+
+let symbols=[], drafts=[], fullResults=null;
+let currentPoints=[], currentEquityCurve=[], currentPairName=null;
+let isRunning=false;
+let globalPairsMap = new Map();
+let isOverallViewActive = true;
+
+// ========== Filter out comment lines (starting with # after trimming) ==========
+function filterOutCommentLines(lines) {
+    return lines.filter(line => {
+        const trimmed = line.trim();
+        if (trimmed === "") return false;
+        if (trimmed.startsWith("#")) return false;
+        return true;
+    });
+}
+
+function normalizeDate(date,time){ return `${date} ${time.slice(0,8)}`; }
+
+function parseLine(line,index){
+  let cleanLine = line.trim().replace(/\s+/g, ' ');
+  const hashIndex = cleanLine.indexOf('#');
+  if (hashIndex !== -1) {
+      cleanLine = cleanLine.substring(0, hashIndex).trim();
+  }
+  if (cleanLine === "") return null;
+
+  let parts = cleanLine.split(/\s+/);
+  if(!parts[0])return null;
+  if(parts[0].toLowerCase()==="trade") parts = parts.slice(parts[1]?.endsWith(":")?2:1);
+  else if(/^trade\d*:$/i.test(parts[0])) parts = parts.slice(1);
+  if(parts.length<6)throw new Error(`Line ${index}: Need: SYMBOL SIDE DATE TIME DATE TIME [VOLUME]. Got ${parts.length} parts`);
+
+  const [rawSymbol,rawSide,entryDate,entryTime,exitDate,exitTime,rawVolume]=parts;
+  const symbol=rawSymbol.toUpperCase();
+  const side=rawSide.toUpperCase();
+  if(!window.symbolsSet?.has(symbol))throw new Error(`Line ${index}: Unsupported symbol ${symbol}`);
+  let volume=0.01;
+  if(rawVolume){ volume=Number(rawVolume); if(isNaN(volume) || volume<=0)throw new Error(`Line ${index}: Volume must be positive`); }
+  const entry=normalizeDate(entryDate,entryTime);
+  const exit=normalizeDate(exitDate,exitTime);
+  if(new Date(entry.replace(" ","T"))>=new Date(exit.replace(" ","T")))throw new Error(`Line ${index}: Exit after entry required`);
+  return {symbol,side,entry_time:entry,exit_time:exit,volume};
+}
+
+function parseBulk(){
+  const rawText = $("bulk").value;
+  let lines = rawText.split(/\r?\n/).map(x=>x.trim());
+  let nonCommentLines = filterOutCommentLines(lines);
+  if(nonCommentLines.length === 0) throw new Error("No valid trade lines after removing comments. Please paste trade data.");
+
+  const expandedLines = nonCommentLines.map(l=>l.replace(/(\d+\.?\d*)([A-Z]{6})/g, '$1 $2'));
+  return expandedLines.map((line,i)=>parseLine(line,i+1)).filter(Boolean);
+}
+
+function draftHtml(t,i){
+  return `<div class="trade ${t.side==="BUY"?"good":"bad"}"><b>${i+1}. ${t.symbol}</b><div>${t.side} ${t.volume} lots</div><div class="muted">${t.entry_time.slice(5,16)} to ${t.exit_time.slice(5,16)}</div></div>`;
+}
+
+function renderDrafts(){
+  $("drafts").innerHTML=drafts.length?drafts.slice(0,50).map(draftHtml).join("")+(drafts.length>50?`<div class="muted" style="text-align:center;padding:8px">... and ${drafts.length-50} more trades</div>`:``):`<div class="empty">No trades parsed yet. Comments starting with # are ignored.</div>`;
+  if(!fullResults) $("count").textContent=drafts.length;
+}
+
+function tradeHtml(t){
+  const net = t.net_pnl || 0;
+  const pnlClass = net > 0 ? "good" : (net < 0 ? "bad" : "");
+  return `<div class="trade ${pnlClass}"><b>${t.symbol} ${t.side}</b><div>${fmt(net)}</div><div class="muted">${t.entry_time.slice(5,16)} to ${t.exit_time.slice(5,16)}</div><div class="muted">${t.entry_price} -> ${t.exit_price} | ${t.points>0?"+":""}${t.points} pts</div></div>`;
+}
+
+function failedHtml(t){
+  return `<div class="trade bad"><b>${t.symbol} ${t.side}</b><div>⚠️ ${t.error}</div></div>`;
+}
+
+function computePairEquities(resultsData, initialBalance){
+  if(!resultsData || !resultsData.trades) return new Map();
+  const pairsMap = new Map();
+  for(const trade of resultsData.trades){
+    const sym = trade.symbol;
+    if(!pairsMap.has(sym)) pairsMap.set(sym, { trades: [], equityCurve: [] });
+    pairsMap.get(sym).trades.push(trade);
+  }
+  for(let [sym, data] of pairsMap.entries()){
+    const sortedTrades = [...data.trades].sort((a,b)=>new Date(a.exit_time) - new Date(b.exit_time));
+    let eq = initialBalance;
+    let curve = [eq];
+    for(const t of sortedTrades){
+      eq += (t.net_pnl || 0);
+      curve.push(eq);
+    }
+    data.equityCurve = curve;
+    data.sortedTrades = sortedTrades;
+  }
+  return pairsMap;
+}
+
+function renderPairButtons(pairsMap, activeSymbol){
+  const grid = $("pairButtonsGrid");
+  if(!grid) return;
+  if(!pairsMap || pairsMap.size===0){
+    grid.innerHTML = '<div class="muted" style="font-size:10px;grid-column:1/-1">No pair data (run backtest first)</div>';
+    $("pairSummary").innerHTML = '';
+    $("backToOverallBtn").style.display = "none";
+    return;
+  }
+  const symbolsList = Array.from(pairsMap.keys()).sort();
+  grid.innerHTML = symbolsList.map(sym => {
+    const curve = pairsMap.get(sym).equityCurve;
+    const netReturn = curve && curve.length ? (curve[curve.length-1] - curve[0]) : 0;
+    return `<button class="pair-btn ${activeSymbol===sym ? 'active-pair' : ''}" data-symbol="${sym}">
+              ${sym}<span style="display:block;font-size:8px;${netReturn>0?'color:#23c483':netReturn<0?'color:#ff5a63':''}">${netReturn>0?'+':''}$${netReturn.toFixed(2)}</span>
+            </button>`;
+  }).join('');
+  $("pairSummary").innerHTML = `📈 ${symbolsList.length} pairs | Click any button to view isolated equity curve. Comments (#) are ignored in parsing.`;
+  $("backToOverallBtn").style.display = (fullResults && !isOverallViewActive) ? "flex" : "none";
+
+  document.querySelectorAll('.pair-btn').forEach(btn => {
+    btn.removeEventListener('click', pairClickHandler);
+    btn.addEventListener('click', pairClickHandler);
+  });
+}
+
+function pairClickHandler(e) {
+  const btn = e.currentTarget;
+  const sym = btn.getAttribute('data-symbol');
+  if(sym && globalPairsMap.has(sym)){
+    showPairEquity(sym, globalPairsMap);
+    document.querySelectorAll('.pair-btn').forEach(b => b.classList.remove('active-pair'));
+    btn.classList.add('active-pair');
+    isOverallViewActive = false;
+    $("backToOverallBtn").style.display = "flex";
+  }
+}
+
+function showOverallView() {
+  if(!fullResults) return;
+  isOverallViewActive = true;
+  currentPairName = null;
+  const overall = fullResults;
+  const net = overall.net_profit;
+  $("total").textContent = fmt(net);
+  $("total").className = tone(net);
+  $("ret").textContent = (overall.return_percent||0).toFixed(2)+"%";
+  $("win").textContent = (overall.win_rate||0).toFixed(1)+"%";
+  $("count").textContent = overall.total_trades||0;
+  $("initialView").textContent = money(overall.initial_balance);
+  $("finalView").textContent = money(overall.final_balance);
+  $("finalView").className = tone(net);
+  $("grossView").textContent = fmt(overall.gross_pnl);
+  $("grossView").className = tone(overall.gross_pnl);
+  $("costView").textContent = "-"+money((overall.total_commission||0)+(overall.total_swap||0));
+  if((overall.total_commission||0) !==0 || (overall.total_swap||0)!==0){
+    $("costSummary").style.display="block";
+    $("commissionTotal").textContent = money(overall.total_commission||0);
+    $("swapTotal").textContent = money(overall.total_swap||0);
+  } else { $("costSummary").style.display="none"; }
+  const done = (overall.trades||[]).slice().reverse().slice(0,100).map(tradeHtml).join("");
+  const failed = (overall.failed_trades||[]).map(failedHtml).join("");
+  $("trades").innerHTML = done+failed || `<div class="empty">No priced trades.</div>`;
+  if(overall.trades?.length > 100){
+    $("trades").innerHTML += `<div class="muted" style="text-align:center;padding:8px">... and ${overall.trades.length-100} more trades</div>`;
+  }
+  currentEquityCurve = overall.equity_curve || [];
+  draw();
+  document.querySelectorAll('.pair-btn').forEach(b => b.classList.remove('active-pair'));
+  $("backToOverallBtn").style.display = "none";
+}
+
+function showPairEquity(symbol, pairsMap){
+  const pairData = pairsMap.get(symbol);
+  if(!pairData || !pairData.equityCurve.length){
+    currentPoints = [];
+    currentEquityCurve = [];
+    currentPairName = symbol;
+    draw();
+    $("trades").innerHTML = `<div class="empty">No equity data for ${symbol}</div>`;
+    return;
+  }
+  currentEquityCurve = pairData.equityCurve;
+  currentPoints = [];
+  currentPairName = symbol;
+  draw();
+
+  const tradesForPair = pairData.sortedTrades || [];
+  if(tradesForPair.length){
+    const tradesHtml = tradesForPair.slice().reverse().slice(0,80).map(t => tradeHtml(t)).join('');
+    $("trades").innerHTML = tradesHtml + (tradesForPair.length>80 ? `<div class="muted" style="padding:8px;text-align:center">... and ${tradesForPair.length-80} more</div>` : '');
+  } else {
+    $("trades").innerHTML = `<div class="empty">No successful trades for ${symbol}</div>`;
+  }
+  const netPair = currentEquityCurve[currentEquityCurve.length-1] - currentEquityCurve[0];
+  const grossPair = tradesForPair.reduce((s,t)=>s+(t.gross_pnl||0),0);
+  const commissionPair = tradesForPair.reduce((s,t)=>s+(t.commission||0),0);
+  const swapPair = tradesForPair.reduce((s,t)=>s+(t.swap||0),0);
+  const winsPair = tradesForPair.filter(t=>(t.net_pnl||0)>0).length;
+  const winRatePair = tradesForPair.length ? (winsPair/tradesForPair.length*100).toFixed(1) : 0;
+  const initialEq = currentEquityCurve[0];
+  const finalEq = currentEquityCurve[currentEquityCurve.length-1];
+  const retPercent = initialEq ? ((finalEq - initialEq) / initialEq * 100).toFixed(2) : 0;
+
+  $("total").textContent = fmt(netPair);
+  $("total").className = tone(netPair);
+  $("ret").textContent = retPercent+"%";
+  $("win").textContent = winRatePair+"%";
+  $("count").textContent = tradesForPair.length;
+  $("initialView").textContent = money(initialEq);
+  $("finalView").textContent = money(finalEq);
+  $("finalView").className = tone(netPair);
+  $("grossView").textContent = fmt(grossPair);
+  $("grossView").className = tone(grossPair);
+  $("costView").textContent = "-"+money(commissionPair+swapPair);
+  if(commissionPair!==0 || swapPair!==0){
+    $("costSummary").style.display="block";
+    $("commissionTotal").textContent = money(commissionPair);
+    $("swapTotal").textContent = money(swapPair);
+  } else { $("costSummary").style.display="none"; }
+}
+
+function draw(){
+  const canvas=$("chart"),rect=canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2);
+  if(rect.width===0)return;
+  canvas.width=rect.width*dpr;canvas.height=rect.height*dpr;
+  const ctx=canvas.getContext("2d");ctx.scale(dpr,dpr);
+  const w=rect.width,h=rect.height,pad=42;
+  ctx.clearRect(0,0,w,h);
+  ctx.strokeStyle="#2b3540";ctx.lineWidth=1;
+  for(let i=0;i<=8;i++){const x=pad+(w-pad*2)*i/8;ctx.beginPath();ctx.moveTo(x,pad);ctx.lineTo(x,h-pad);ctx.stroke()}
+  for(let i=0;i<=6;i++){const y=pad+(h-pad*2)*i/6;ctx.beginPath();ctx.moveTo(pad,y);ctx.lineTo(w-pad,y);ctx.stroke()}
+  ctx.fillStyle="#9aa8b5";ctx.font="11px Arial";
+  const title = currentPairName ? `📊 ${currentPairName} | Isolated Equity Curve` : "📈 Overall Portfolio Equity (All Pairs)";
+  ctx.fillText(title,pad,pad-16);
+  const equity = currentEquityCurve;
+  if(!equity || equity.length<2){
+    ctx.fillStyle="#6c7a88";
+    ctx.fillText(currentPairName ? `No equity data for ${currentPairName}` : "Click Run Backtest to see results",pad+4,h/2);
+    return;
+  }
+  const min=Math.min(...equity),max=Math.max(...equity),span=max-min||1;
+  const points=equity.map((v,i)=>({x:pad+(w-pad*2)*i/(equity.length-1),y:h-pad-(h-pad*2)*(v-min)/span,v,i}));
+  ctx.strokeStyle="#f5b942";ctx.lineWidth=3;ctx.beginPath();
+  points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.stroke();
+  ctx.fillStyle="rgba(245,185,66,.1)";ctx.lineTo(points.at(-1).x,h-pad);ctx.lineTo(points[0].x,h-pad);ctx.closePath();ctx.fill();
+  points.forEach(p=>{ctx.fillStyle=p.i?"#f5b942":"#9aa8b5";ctx.beginPath();ctx.arc(p.x,p.y,4,0,Math.PI*2);ctx.fill()});
+  ctx.fillStyle="#9aa8b5";ctx.fillText(money(max),pad+4,pad+14);ctx.fillText(money(min),pad+4,h-pad-8);
+  currentPoints = points;
+}
+
+async function run(){
+  if(isRunning){ $("error").textContent="Backtest already running..."; return; }
+  $("error").textContent="";
+  try{ drafts=parseBulk(); }catch(err){ $("error").textContent="❌ Parse error: "+err.message; return; }
+  if(drafts.length===0){ $("error").textContent="No valid trades after ignoring comment lines."; return; }
+  renderDrafts();
+  isRunning=true;
+  $("run").disabled=true;
+  $("status").innerHTML='running<span class="loading-status" style="display:inline-block;"></span>';
+  $("statusLoader").style.display="inline-block";
+  $("error").innerHTML="⏳ Processing backtest with MT5 engine... (comments starting with # are ignored)";
+
+  try{
+    const commissionPerLot = parseFloat($("commission").value) || 0;
+    const commissionPercent = parseFloat($("commissionPercent").value) || 0;
+    const swapPoints = parseFloat($("swap").value) || 0;
+    const res=await fetch("/api/backtest",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({
+        initial_balance:$("balance").value,
+        trades:drafts.map(d=>({
+          symbol:d.symbol,
+          side:d.side,
+          entry_time:d.entry_time,
+          exit_time:d.exit_time,
+          volume:d.volume
+        })),
+        commission_per_lot: commissionPerLot,
+        commission_percent: commissionPercent,
+        swap_points: swapPoints
+      })
+    });
+    const body=await res.json();
+    if(!body.ok) throw new Error(body.error || "Backtest failed.");
+    $("error").innerHTML="✅ Backtest completed! Comments (#) were ignored. Use pair buttons to view per-pair equity.";
+    setTimeout(()=>{if($("error").innerHTML.includes("✅")) $("error").innerHTML="";},4000);
+    fullResults = body.results;
+    const initialBal = parseFloat($("balance").value) || 10000;
+    globalPairsMap = computePairEquities(fullResults, initialBal);
+    isOverallViewActive = true;
+    currentPairName = null;
+    showOverallView();
+    renderPairButtons(globalPairsMap, null);
+    $("status").innerHTML="done";
+  }catch(err){
+    $("error").innerHTML="❌ Error: "+err.message;
+    $("status").innerHTML="error";
+    fullResults=null;
+    resetResults();
+  }finally{
+    isRunning=false;
+    $("run").disabled=false;
+    $("statusLoader").style.display="none";
+  }
+}
+
+function resetResults(){
+  const balance=Number($("balance").value||10000);
+  fullResults=null;
+  globalPairsMap.clear();
+  currentEquityCurve=[];
+  currentPairName=null;
+  isOverallViewActive=true;
+  $("total").textContent="$0.00";
+  $("total").className="";
+  $("ret").textContent="0.0%";
+  $("win").textContent="0%";
+  $("count").textContent=drafts.length;
+  $("status").innerHTML="ready";
+  $("statusLoader").style.display="none";
+  $("initialView").textContent=money(balance);
+  $("finalView").textContent=money(balance);
+  $("finalView").className="";
+  $("grossView").textContent="$0.00";
+  $("grossView").className="";
+  $("costView").textContent="$0.00";
+  $("costSummary").style.display="none";
+  $("trades").innerHTML=`<div class="empty">Paste trades (lines starting with # are ignored), run backtest, then click pair buttons.</div>`;
+  $("bar").style.width="0";
+  $("pairButtonsGrid").innerHTML = '<div class="muted" style="font-size:10px;grid-column:1/-1">No data, run backtest first</div>';
+  $("pairSummary").innerHTML = '';
+  $("backToOverallBtn").style.display = "none";
+  draw();
+}
+
+// ========== PROBABILITY ENGINE (two-sided, curve, slider) ==========
+
+let volatilityRequestId=0;
+let probCurveData=null;
+
+function drawProbCurve(){
+  const canvas=$("probCurve");
+  const rect=canvas.getBoundingClientRect();
+  if(!rect.width||!probCurveData)return;
+  const dpr=Math.min(devicePixelRatio||1,2);
+  canvas.width=rect.width*dpr;
+  canvas.height=rect.height*dpr;
+  const ctx=canvas.getContext("2d");
+  ctx.scale(dpr,dpr);
+  const width=rect.width,height=rect.height;
+  const pad={left:58,right:24,top:22,bottom:42};
+  const plotWidth=width-pad.left-pad.right;
+  const plotHeight=height-pad.top-pad.bottom;
+  const curve=probCurveData.curve;
+  const maxDays=curve[curve.length-1].horizon_days;
+  const maxProbability=Math.max(...curve.map(point=>point.probability_percent));
+  const maxY=Math.min(100,Math.max(5,Math.ceil(maxProbability/5)*5));
+  const x=days=>pad.left+plotWidth*(days-1)/(maxDays-1);
+  const y=probability=>pad.top+plotHeight*(1-probability/maxY);
+  ctx.clearRect(0,0,width,height);
+  ctx.font="12px Arial";
+  ctx.textBaseline="middle";
+
+  for(let tick=0;tick<=5;tick++){
+    const probability=maxY*tick/5;
+    const yPos=y(probability);
+    ctx.strokeStyle="#26313b";
+    ctx.lineWidth=1;
+    ctx.beginPath();
+    ctx.moveTo(pad.left,yPos);
+    ctx.lineTo(width-pad.right,yPos);
+    ctx.stroke();
+    ctx.fillStyle="#9aa8b5";
+    ctx.textAlign="right";
+    ctx.fillText(`${probability.toFixed(maxY<10?1:0)}%`,pad.left-10,yPos);
+  }
+
+  const dayTicks=[1,Math.round(maxDays/4),Math.round(maxDays/2),Math.round(maxDays*3/4),maxDays];
+  ctx.textAlign="center";
+  ctx.textBaseline="top";
+  dayTicks.forEach(day=>{
+    const xPos=x(day);
+    ctx.strokeStyle="#26313b";
+    ctx.beginPath();
+    ctx.moveTo(xPos,pad.top);
+    ctx.lineTo(xPos,height-pad.bottom);
+    ctx.stroke();
+    ctx.fillStyle="#9aa8b5";
+    ctx.fillText(String(day),xPos,height-pad.bottom+10);
+  });
+
+  ctx.fillStyle="#9aa8b5";
+  ctx.textAlign="center";
+  ctx.fillText("Trading days",pad.left+plotWidth/2,height-10);
+  ctx.save();
+  ctx.translate(15,pad.top+plotHeight/2);
+  ctx.rotate(-Math.PI/2);
+  ctx.fillText("Chance of touching target",0,0);
+  ctx.restore();
+
+  ctx.beginPath();
+  curve.forEach((point,index)=>{
+    if(index===0)ctx.moveTo(x(point.horizon_days),y(point.probability_percent));
+    else ctx.lineTo(x(point.horizon_days),y(point.probability_percent));
+  });
+  ctx.lineTo(x(maxDays),y(0));
+  ctx.lineTo(x(1),y(0));
+  ctx.closePath();
+  ctx.fillStyle="rgba(106,183,255,.10)";
+  ctx.fill();
+
+  ctx.beginPath();
+  curve.forEach((point,index)=>{
+    if(index===0)ctx.moveTo(x(point.horizon_days),y(point.probability_percent));
+    else ctx.lineTo(x(point.horizon_days),y(point.probability_percent));
+  });
+  ctx.strokeStyle="#6ab7ff";
+  ctx.lineWidth=3;
+  ctx.stroke();
+
+  const selected=curve[probCurveData.horizonDays-1];
+  const selectedX=x(selected.horizon_days);
+  const selectedY=y(selected.probability_percent);
+  ctx.strokeStyle="#f5b942";
+  ctx.setLineDash([5,5]);
+  ctx.beginPath();
+  ctx.moveTo(selectedX,pad.top);
+  ctx.lineTo(selectedX,height-pad.bottom);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.arc(selectedX,selectedY,6,0,Math.PI*2);
+  ctx.fillStyle="#f5b942";
+  ctx.fill();
+  ctx.strokeStyle="#07090c";
+  ctx.lineWidth=2;
+  ctx.stroke();
+}
+
+async function runVolatilityEstimate(){
+  const requestId=++volatilityRequestId;
+  const error=$("volatilityError");
+  const button=$("volatilityRun");
+  error.textContent="";
+  button.disabled=true;
+  button.textContent="Calculating…";
+  try{
+    const targetPct=Number($("volatilityTarget").value);
+    const horizon=Number($("volatilityHorizon").value);
+    if(!Number.isInteger(horizon)||horizon<1||horizon>252)throw new Error("Horizon must be 1–252 trading days.");
+    const query=new URLSearchParams({
+      dataset:$("volatilityDataset").value,
+      lookback:$("volatilityLookback").value,
+      horizon_days:String(horizon),
+      target_percent:String(targetPct),
+      direction:$("volatilityDirection").value
+    });
+    const response=await fetch(`/api/volatility/estimate?${query}`);
+    const body=await response.json();
+    if(!response.ok||!body.ok)throw new Error(body.error||`Request failed (${response.status}).`);
+    if(requestId!==volatilityRequestId)return;
+
+    const estimate=body.estimate;
+    const direction=$("volatilityDirection").value;
+    const sign=direction==="up"?"+":"−";
+    $("volatilityProbability").textContent=`${estimate.touch_probability_percent.toFixed(2)}%`;
+    $("volatilitySummaryText").textContent=`${direction==="up"?"Rise":"Fall"} to ${sign}${targetPct.toFixed(1)}% within ${horizon} trading days`;
+    $("volatilityIv").textContent=`${estimate.average_annualized_iv.toFixed(2)}%`;
+    $("volatilitySample").textContent=`${estimate.observations.toLocaleString()} · ${estimate.start_date} – ${estimate.end_date}`;
+    $("volatilityChartMeta").textContent=`${sign}${targetPct.toFixed(1)}% · ${direction==="up"?"rise":"fall"} · ${horizon} days`;
+    probCurveData={
+      curve:estimate.probability_curve,
+      horizonDays:horizon,
+      direction,
+      targetPercent:targetPct
+    };
+    drawProbCurve();
+  }catch(err){
+    if(requestId===volatilityRequestId)error.textContent=err.message;
+  }finally{
+    if(requestId===volatilityRequestId){
+      button.disabled=false;
+      button.textContent="Calculate touch chance";
+    }
+  }
+}
+
+async function loadVolatilityDatasets(){
+  const select=$("volatilityDataset");
+  try{
+    const response=await fetch("/api/volatility/assets");
+    const body=await response.json();
+    if(!response.ok||!body.ok)throw new Error(body.error||`Request failed (${response.status}).`);
+    select.innerHTML="";
+    for(const asset of body.assets)select.add(new Option(asset.label,asset.id));
+    if(!body.assets.length)throw new Error("No volatility-index CSV files are available.");
+    await runVolatilityEstimate();
+  }catch(requestError){
+    $("volatilityError").textContent=requestError.message;
+    select.innerHTML='<option value="">No index available</option>';
+  }
+}
+
+$("volatilityTarget").addEventListener("input",()=>{
+  $("targetLabel").textContent=`${Number($("volatilityTarget").value).toFixed(1)}%`;
+});
+ $("volatilityTarget").addEventListener("change",runVolatilityEstimate);
+
+// ========== INIT ==========
+async function init(){
+  try{
+    const meta=await fetch("/api/symbols").then(r=>r.json());
+    window.symbolsSet = new Set(meta.symbols || ["EURUSD","GBPUSD","USDJPY","USDCHF","AUDUSD","USDCAD","NZDUSD"]);
+    symbols = Array.from(window.symbolsSet);
+    $("balance").value=meta.initial_balance||10000;
+  }catch(e){
+    console.warn(e);
+    window.symbolsSet = new Set(["EURUSD","GBPUSD","USDJPY","USDCHF","AUDUSD","USDCAD","NZDUSD"]);
+    symbols = Array.from(window.symbolsSet);
+  }
+  renderDrafts();
+  resetResults();
+  $("backToOverallBtn").addEventListener("click", ()=>{
+    if(fullResults){
+      showOverallView();
+      renderPairButtons(globalPairsMap, null);
+      isOverallViewActive = true;
+      $("backToOverallBtn").style.display = "none";
+    }
+  });
+  $("chart").onmousemove=e=>{
+    if(!currentPoints.length)return;
+    const rect=$("chart").getBoundingClientRect(),x=e.clientX-rect.left;
+    const p=currentPoints.reduce((a,b)=>Math.abs(b.x-x)<Math.abs(a.x-x)?b:a,currentPoints[0]);
+    const label = currentPairName ? currentPairName : 'Portfolio';
+    $("tip").innerHTML=`<b>${label}</b><div>${money(p.v)}</div><div class="muted">step ${p.i}</div>`;
+    $("tip").style.left=e.clientX+14+"px";$("tip").style.top=e.clientY+14+"px";$("tip").classList.add("on");
+  };
+  $("chart").onmouseleave=()=>{$("tip").classList.remove("on")};
+  window.onresize=()=>{ draw(); drawProbCurve(); };
+}
+
+$("run").onclick=run;
+$("clear").onclick=()=>{
+  $("bulk").value="";
+  drafts=[];
+  renderDrafts();
+  resetResults();
+  $("error").textContent="";
+  fullResults=null;
+  globalPairsMap.clear();
+  draw();
+};
+$("volatilityRun").addEventListener("click",runVolatilityEstimate);
+$("volatilityDataset").addEventListener("change",runVolatilityEstimate);
+$("volatilityLookback").addEventListener("change",runVolatilityEstimate);
+$("volatilityHorizon").addEventListener("change",runVolatilityEstimate);
+$("volatilityDirection").addEventListener("change",runVolatilityEstimate);
+
+init();
+loadVolatilityDatasets();
+</script>
+</body>
+</html>
